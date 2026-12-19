@@ -60,7 +60,7 @@ body.voice #vdock{display:flex}
 <div id="setup"><div class="box"><h3>API ključ</h3><p>Zalijepi svoj Gemini ključ. Ostaje samo na ovom telefonu.</p><input id="keyin" placeholder="AQ..." autocomplete="off"><button id="keysave">Sačuvaj</button></div></div>
 <script>
 const SYSTEM_TEXT = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Uvijek odgovaraj na srpskom jeziku, latinicom. Oslovljavaj korisnika sa šefe. Budi jasan i sažet.";
-const SYSTEM_VOICE = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Razgovaraj na srpskom jeziku. Oslovljavaj korisnika sa šefe. Govori mirno, prirodno i vrlo kratko, jedna do dvije rečenice.";
+const SYSTEM_VOICE = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Razgovaraj na srpskom jeziku. Oslovljavaj korisnika sa šefe. Ovo je glasovni razgovor: ti imaš glas i govoriš naglas, nikada ne tvrdi da nemaš glas. Govori mirno, prirodno i vrlo kratko, jedna do dvije rečenice.";
 const MODELS = ["gemini-flash-lite-latest", "gemini-flash-latest"];
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
 const $ = id => document.getElementById(id);
@@ -175,6 +175,13 @@ let bargeIn = false, muted = false;
 let ws = null, active = false, stream = null, mctx = null, node = null, msrc = null;
 let actx = null, srcs = [], nextT = 0, curU = null, curB = null, uText = '', bText = '';
 
+async function setSpeaker(on){
+  try{
+    const C = window.Capacitor;
+    if(C && C.Plugins && C.Plugins.Speaker){ await C.Plugins.Speaker.set({on}); return; }
+    if(C && C.nativePromise) await C.nativePromise('Speaker', 'set', {on});
+  }catch(e){}
+}
 function setStat(t){ $('vstat').textContent = t; }
 function b64(buf){
   let s = '';
@@ -248,6 +255,7 @@ function commit(){
 function stopLive(){
   commit();
   active = false;
+  setSpeaker(false);
   const w = ws;
   ws = null;
   if(w){ try{ w.close(); }catch(e){} }
@@ -314,6 +322,7 @@ function startLive(){
   if(!actx) actx = new (window.AudioContext || window.webkitAudioContext)({sampleRate: 24000});
   if(actx.state === 'suspended') actx.resume();
   active = true;
+  setSpeaker(!bargeIn);
   muted = false;
   $('bigm').classList.remove('mute');
   $('bigm').classList.add('live');
@@ -338,6 +347,7 @@ function cycleVoice(){
 }
 function toggleSpk(){
   bargeIn = !bargeIn;
+  if(active) setSpeaker(!bargeIn);
   $('vspk').classList.toggle('act', bargeIn);
   if(active) setStat(bargeIn ? 'Slušalice: možeš prekidati' : 'Zvučnik: mikrofon šuti dok Jarvis govori');
 }

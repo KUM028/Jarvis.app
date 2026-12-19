@@ -24,6 +24,46 @@ jobs:
       - name: Mikrofon
         run: |
           sed -i 's|<application|<uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <application|' android/app/src/main/AndroidManifest.xml
+      - name: Zvucnik
+        run: |
+          D=android/app/src/main/java/com/kum/jarvis
+          cat > $D/MainActivity.java << 'EOF'
+          package com.kum.jarvis;
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+          public class MainActivity extends BridgeActivity {
+            @Override
+            public void onCreate(Bundle savedInstanceState) {
+              registerPlugin(SpeakerPlugin.class);
+              super.onCreate(savedInstanceState);
+            }
+          }
+          EOF
+          cat > $D/SpeakerPlugin.java << 'EOF'
+          package com.kum.jarvis;
+          import android.content.Context;
+          import android.media.AudioManager;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          @CapacitorPlugin(name = "Speaker")
+          public class SpeakerPlugin extends Plugin {
+            @PluginMethod
+            public void set(PluginCall call) {
+              boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+              AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+              if (on) {
+                am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                am.setSpeakerphoneOn(true);
+              } else {
+                am.setSpeakerphoneOn(false);
+                am.setMode(AudioManager.MODE_NORMAL);
+              }
+              call.resolve();
+            }
+          }
+          EOF
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
