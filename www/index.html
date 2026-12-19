@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="sr"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<title>Jarvis</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#0b0f14;color:#e6edf3;font-family:system-ui,sans-serif}
+body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #1f2933}
+header b{font-size:18px;letter-spacing:1px;color:#58a6ff}
+header button{background:none;border:0;font-size:20px;color:#e6edf3;padding:4px 8px}
+#log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:85%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;line-height:1.4;font-size:16px}
+.user{align-self:flex-end;background:#1f6feb}
+.bot{align-self:flex-start;background:#1c2530}
+#bar{display:flex;gap:8px;padding:10px;border-top:1px solid #1f2933}
+#inp,#keyin{flex:1;padding:12px 14px;border-radius:24px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:16px;width:100%}
+#snd,#keysave{height:46px;min-width:46px;border-radius:24px;border:0;background:#238636;color:#fff;font-size:18px;padding:0 16px}
+#setup{position:fixed;inset:0;background:#0b0f14f2;display:none;align-items:center;justify-content:center;padding:20px}
+#setup.show{display:flex}
+.box{background:#161b22;border-radius:16px;padding:20px;width:100%;max-width:420px;display:flex;flex-direction:column;gap:12px}
+.box h3,.box p{margin:0}
+</style></head>
+<body>
+<header><b>JARVIS</b><span><button id="spk">🔊</button><button id="keyb">🔑</button><button id="rst">🗑</button></span></header>
+<div id="log"></div>
+<div id="bar"><input id="inp" placeholder="Napiši poruku..." autocomplete="off"><button id="snd">➤</button></div>
+<div id="setup"><div class="box"><h3>API ključ</h3><p>Zalijepi svoj Gemini ključ. Ostaje samo na ovom telefonu.</p><input id="keyin" placeholder="AQ..." autocomplete="off"><button id="keysave">Sačuvaj</button></div></div>
+<script>
+const SYSTEM = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Uvijek odgovaraj na srpskom jeziku, latinicom. Oslovljavaj korisnika sa šefe. Odgovaraj kratko, mirno i precizno, bez markdown formata i bez emotikona.";
+const MODELS = ["gemini-flash-lite-latest", "gemini-flash-latest"];
+const BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
+const log = document.getElementById('log');
+const inp = document.getElementById('inp');
+const setup = document.getElementById('setup');
+let key = localStorage.getItem('key') || '';
+let history = JSON.parse(localStorage.getItem('hist') || '[]');
+let speakOn = true;
+
+function add(role, text){
+  const d = document.createElement('div');
+  d.className = 'm ' + role;
+  d.textContent = text;
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+  return d;
+}
+function speak(t){
+  if(!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(t.replace(/[*#`_]/g, ''));
+  u.lang = 'hr-HR';
+  u.pitch = 0.7;
+  u.rate = 0.95;
+  speechSynthesis.speak(u);
+}
+async function ask(contents){
+  let last = '';
+  for(let a = 0; a < 3; a++){
+    for(const m of MODELS){
+      let r, j;
+      try{
+        r = await fetch(BASE + m + ':generateContent', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
+          body: JSON.stringify({system_instruction: {parts: [{text: SYSTEM}]}, contents})
+        });
+        j = await r.json();
+      }catch(e){ last = String(e); continue; }
+      if(r.ok) return j.candidates[0].content.parts[0].text;
+      last = r.status + ' ' + JSON.stringify(j).slice(0, 200);
+      if(![429, 500, 503].includes(r.status)) throw new Error(last);
+    }
+    await new Promise(s => setTimeout(s, 2000 * (a + 1)));
+  }
+  throw new Error(last);
+}
+async function send(){
+  const text = inp.value.trim();
+  if(!text) return;
+  if(!key){ setup.classList.add('show'); return; }
+  inp.value = '';
+  add('user', text);
+  history.push({role: 'user', parts: [{text}]});
+  let recent = history.slice(-40);
+  while(recent.length && recent[0].role !== 'user') recent.shift();
+  const wait = add('bot', '...');
+  try{
+    const ans = await ask(recent);
+    history.push({role: 'model', parts: [{text: ans}]});
+    localStorage.setItem('hist', JSON.stringify(history));
+    wait.textContent = ans;
+    if(speakOn) speak(ans);
+  }catch(e){
+    history.pop();
+    wait.textContent = 'Greška: ' + e.message;
+  }
+}
+document.getElementById('snd').onclick = send;
+inp.addEventListener('keydown', e => { if(e.key === 'Enter') send(); });
+document.getElementById('spk').onclick = e => {
+  speakOn = !speakOn;
+  e.target.textContent = speakOn ? '🔊' : '🔇';
+  if(!speakOn && window.speechSynthesis) speechSynthesis.cancel();
+};
+document.getElementById('rst').onclick = () => {
+  if(!confirm('Obrisati pamćenje?')) return;
+  history = [];
+  localStorage.removeItem('hist');
+  log.innerHTML = '';
+};
+document.getElementById('keyb').onclick = () => setup.classList.add('show');
+document.getElementById('keysave').onclick = () => {
+  const v = document.getElementById('keyin').value.trim();
+  if(!v) return;
+  key = v;
+  localStorage.setItem('key', v);
+  document.getElementById('keyin').value = '';
+  setup.classList.remove('show');
+};
+history.forEach(m => add(m.role === 'user' ? 'user' : 'bot', m.parts[0].text));
+if(!key) setup.classList.add('show');
+</script>
+</body></html>
