@@ -112,6 +112,15 @@ header b{color:var(--g)!important;letter-spacing:4px;text-transform:uppercase;fo
 .chip2 button{background:none;border:0;color:var(--g);font-size:18px;padding:0 6px}
 body.voice .tiles,body.voice #tvid{display:none}
 </style>
+<style id="fakti">
+#fmenu{position:fixed;inset:0;background:#000c;display:none;align-items:flex-end;justify-content:center}
+#fmenu.show{display:flex}
+#flist{display:flex;flex-direction:column;gap:8px}
+.fact{display:flex;gap:10px;align-items:flex-start;background:#0a0a0a;border:1px solid #3a2f0c;border-radius:14px;padding:12px 14px;color:#f1e6c8;line-height:1.4}
+.fact span{flex:1}
+.fact button{background:none;border:0;color:var(--g);font-size:22px;line-height:1;padding:0 4px}
+#fx{background:none;border:0;color:var(--g);padding:6px;display:flex}
+</style>
 </head>
 <body>
 <header><span class="sp"></span><b>Jarvis</b><span><button class="ib" id="newc"></button><button class="ib" id="gear"></button></span></header>
@@ -134,16 +143,18 @@ body.voice .tiles,body.voice #tvid{display:none}
 <button class="row" id="mvoice"><i data-ic="mic"></i><span id="mvoicet"></span></button>
 <button class="row" id="mspk"><i data-ic="spk"></i><span id="mspkt"></span></button>
 <button class="row" id="mkey"><i data-ic="key"></i><span>Promijeni API ključ</span></button>
+<button class="row" id="mfacts"><i data-ic="brain"></i><span id="mfactst"></span></button>
 <button class="row" id="mclr"><i data-ic="trash"></i><span>Obriši razgovor</span></button>
 </div></div>
 <input type="file" id="fcam" accept="image/*" capture="environment" hidden>
 <input type="file" id="fpho" accept="image/*" multiple hidden>
 <input type="file" id="ffil" accept=".pdf,.txt,.md,.csv,.json,.log,text/*,application/pdf,video/*,audio/*" multiple hidden>
 <input type="file" id="fvid" accept="video/*" capture="environment" hidden>
+<div id="fmenu"><div class="sheet2"><div class="sh-top"><button id="fx"><i data-ic="x"></i></button><b>Šta pamtim o tebi</b><span style="width:36px"></span></div><div id="flist"></div><button class="row" id="fclr"><i data-ic="trash"></i><span>Obriši sve što pamtim</span></button></div></div>
 <div id="setup"><div class="box"><h3>API ključ</h3><p>Zalijepi svoj Gemini ključ. Ostaje samo na ovom telefonu.</p><input id="keyin" placeholder="AQ..." autocomplete="off"><input id="gkeyin" placeholder="Groq ključ (rezerva, nije obavezno)" autocomplete="off"><button id="keysave">Sačuvaj</button></div></div>
 <script>
-const SYSTEM_TEXT = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Uvijek odgovaraj na srpskom jeziku, latinicom. Oslovljavaj korisnika sa šefe. Budi jasan i sažet. Kad ti treba aktuelna informacija, koristi pretragu interneta.";
-const SYSTEM_VOICE = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Razgovaraj na srpskom jeziku. Oslovljavaj korisnika sa šefe. Ovo je glasovni razgovor: ti imaš glas i govoriš naglas, nikada ne tvrdi da nemaš glas. Za aktuelne informacije koristi pretragu. Govori mirno, prirodno i vrlo kratko, jedna do dvije rečenice.";
+const SYSTEM_TEXT = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Uvijek odgovaraj na srpskom jeziku, latinicom. Oslovljavaj korisnika sa šefe. Budi jasan i sažet. Kad korisnik traži da nešto zapamtiš, potvrdi kratko, to se zaista pamti. Kad ti treba aktuelna informacija, koristi pretragu interneta.";
+const SYSTEM_VOICE = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Razgovaraj na srpskom jeziku. Oslovljavaj korisnika sa šefe. Ovo je glasovni razgovor: ti imaš glas i govoriš naglas, nikada ne tvrdi da nemaš glas. Za aktuelne informacije koristi pretragu. Ako korisnik traži da nešto zapamtiš, potvrdi kratko, to se zaista pamti. Govori mirno, prirodno i vrlo kratko, jedna do dvije rečenice.";
 const MODELS = ["gemini-flash-lite-latest", "gemini-flash-latest"];
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
 const $ = id => document.getElementById(id);
@@ -172,7 +183,7 @@ function add(role, text){
   $('log').scrollTop = $('log').scrollHeight;
   return d;
 }
-function save(){ if(memOn) localStorage.setItem('hist', JSON.stringify(history)); }
+function save(){ if(memOn) localStorage.setItem('hist', JSON.stringify(history)); if(typeof tick === 'function') tick(); }
 let taskMode = false;
 const PH = "Piši ili pritisni za razgovor";
 const MODELS_Q = ["gemini-flash-lite-latest", "gemini-flash-latest"];
@@ -187,7 +198,7 @@ async function gen0(contents, o){
     for(const m of models){
       let r, j;
       try{
-        const body = {system_instruction: {parts: [{text: o.system || SYSTEM_TEXT}]}, contents};
+        const body = {system_instruction: {parts: [{text: o.system || (SYSTEM_TEXT + factsText())}]}, contents};
         if(o.tools) body.tools = o.tools;
         if(o.json) body.generationConfig = {responseMimeType: 'application/json'};
         r = await fetch(BASE + m + ':generateContent', {
@@ -242,7 +253,7 @@ async function gen(contents, o){
   try{ return await gen0(contents, o); }
   catch(e){
     if(localStorage.getItem('gkey') && /429|quota|RESOURCE_EXHAUSTED|503|UNAVAILABLE/.test(e.message)){
-      const t = await groqGen(contents, (o && o.system) || SYSTEM_TEXT, o && o.json);
+      const t = await groqGen(contents, (o && o.system) || (SYSTEM_TEXT + factsText()), o && o.json);
       return {text: t, meta: null, nosearch: true};
     }
     throw e;
@@ -356,6 +367,7 @@ function clearAll(){
   $('log').innerHTML = '';
 }
 function refreshMenu(){
+  $('mfactst').textContent = 'Šta pamtim o tebi (' + facts.length + ')';
   $('mtaskt').textContent = taskMode ? 'Veliki zadatak: uključen (dodirni za isključivanje)' : 'Veliki zadatak (istraži i napiši izvještaj)';
   $('mvoicet').textContent = 'Glas: ' + VOICES[vi] + ' (promijeni)';
   $('mspkt').textContent = bargeIn ? 'Zvuk: slušalice (možeš prekidati)' : 'Zvuk: zvučnik (mikrofon šuti dok govori)';
@@ -491,7 +503,7 @@ function openWs(mi, tools){
   sock.onopen = () => sock.send(JSON.stringify({setup: {
     model: 'models/' + model,
     generationConfig: {responseModalities: ['AUDIO'], speechConfig: {voiceConfig: {prebuiltVoiceConfig: {voiceName: VOICES[vi]}}}},
-    systemInstruction: {parts: [{text: SYSTEM_VOICE}]},
+    systemInstruction: {parts: [{text: SYSTEM_VOICE + factsText()}]},
     inputAudioTranscription: {},
     outputAudioTranscription: {},
     ...(tools ? {tools: [{googleSearch: {}}]} : {})
@@ -670,6 +682,60 @@ $('swmem').checked = memOn;
 $('swweb').onchange = e => { webOn = e.target.checked; localStorage.setItem('web', webOn ? '1' : '0'); };
 $('swmem').onchange = e => { memOn = e.target.checked; localStorage.setItem('mem', memOn ? '1' : '0'); if(memOn) save(); };
 document.querySelectorAll('[data-ic]').forEach(e => { e.innerHTML = I[e.dataset.ic] || ''; });
+
+let facts = JSON.parse(localStorage.getItem('facts') || '[]');
+let exN = 0, exBusy = false;
+function saveFacts(){ localStorage.setItem('facts', JSON.stringify(facts.slice(-60))); }
+function factsText(){
+  if(!memOn || !facts.length) return '';
+  return '\n\nTrajne činjenice koje znaš o korisniku (koristi ih prirodno, samo kad su relevantne):\n- ' + facts.join('\n- ');
+}
+function tick(){
+  if(!memOn) return;
+  exN++;
+  const u = history.length > 1 ? history[history.length - 2].parts[0].text : '';
+  if(/zapamti|upamti/i.test(u) || exN >= 4){ exN = 0; extract(); }
+}
+async function extract(){
+  if(exBusy || !key) return;
+  exBusy = true;
+  try{
+    const convo = history.slice(-8).map(m => (m.role === 'user' ? 'Korisnik: ' : 'Jarvis: ') + m.parts[0].text).join('\n');
+    const prompt = 'Postojeće činjenice o korisniku:\n' + (facts.join('\n') || '(nema)') + '\n\nRazgovor:\n' + convo + '\n\nIzdvoji samo TRAJNE činjenice o korisniku koje vrijedi pamtiti (ime, posao, porodica, navike, preferencije, ciljevi, projekti). Ne pamti lozinke, ključeve, brojeve kartica, privremene stvari niti ono što je rekao Jarvis. Vrati JSON {"add":["..."],"remove":["tačan tekst postojeće činjenice koja više ne važi"]}. Ako nema ničega, vrati {"add":[],"remove":[]}. Svaka činjenica je jedna kratka rečenica na srpskom.';
+    const r = await gen([{role: 'user', parts: [{text: prompt}]}], {json: true, models: MODELS_Q, system: 'Ti izdvajaš činjenice za lično pamćenje asistenta. Odgovaraš samo JSON-om.'});
+    const j = JSON.parse(r.text.slice(r.text.indexOf('{'), r.text.lastIndexOf('}') + 1));
+    (j.remove || []).forEach(x => { facts = facts.filter(f => f !== x); });
+    (j.add || []).forEach(x => { x = String(x).trim(); if(x && x.length < 200 && !facts.includes(x)) facts.push(x); });
+    saveFacts();
+  }catch(e){}
+  exBusy = false;
+}
+function renderFacts(){
+  const l = $('flist');
+  l.innerHTML = '';
+  if(!facts.length){
+    const e = document.createElement('div');
+    e.style.cssText = 'color:#8a7a45;padding:10px 4px;line-height:1.4';
+    e.textContent = 'Još ništa ne pamtim. Reci "zapamti da..." ili samo razgovaraj, pa ću sam zapamtiti važne stvari.';
+    l.appendChild(e);
+  }
+  facts.forEach((f, i) => {
+    const d = document.createElement('div');
+    d.className = 'fact';
+    const t = document.createElement('span');
+    t.textContent = f;
+    const x = document.createElement('button');
+    x.textContent = '×';
+    x.onclick = () => { facts.splice(i, 1); saveFacts(); renderFacts(); };
+    d.appendChild(t);
+    d.appendChild(x);
+    l.appendChild(d);
+  });
+}
+$('mfacts').onclick = () => { closeMenu(); renderFacts(); $('fmenu').classList.add('show'); };
+$('fx').onclick = () => $('fmenu').classList.remove('show');
+$('fmenu').onclick = e => { if(e.target === $('fmenu')) $('fmenu').classList.remove('show'); };
+$('fclr').onclick = () => { if(!confirm('Obrisati sve što pamtim o tebi?')) return; facts = []; saveFacts(); renderFacts(); };
 
 $('plus').innerHTML = I.plus;
 $('vplus').innerHTML = I.plus;
