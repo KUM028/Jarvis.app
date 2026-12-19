@@ -8,175 +8,63 @@
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;background:#0b0f14;color:#e6edf3;font-family:system-ui,sans-serif}
 body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
-header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #1f2933}
-header b{font-size:18px;letter-spacing:1px;color:#58a6ff}
-header button{background:none;border:0;font-size:20px;color:#e6edf3;padding:4px 8px}
-#log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+header{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid #1f2933;gap:8px}
+header b{font-size:17px;letter-spacing:1px;color:#58a6ff}
+header button{background:none;border:0;font-size:20px;color:#e6edf3;padding:4px 6px}
+#tabs{display:flex;background:#161b22;border-radius:20px;padding:3px}
+.tab{font-size:14px!important;border-radius:16px!important;padding:6px 14px!important;color:#8b949e!important}
+.tab.on{background:#1f6feb!important;color:#fff!important}
+section{flex:1;display:flex;flex-direction:column;min-height:0}
+.hide{display:none!important}
+#log,#vlog{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
 .m{max-width:85%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;line-height:1.4;font-size:16px}
 .user{align-self:flex-end;background:#1f6feb}
 .bot{align-self:flex-start;background:#1c2530}
 #bar{display:flex;gap:8px;padding:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom));border-top:1px solid #1f2933}
 #inp,#keyin{flex:1;padding:12px 14px;border-radius:24px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:16px;width:100%}
-#snd,#mic,#keysave{height:46px;min-width:46px;border-radius:24px;border:0;background:#238636;color:#fff;font-size:18px;padding:0 14px}
-#mic{background:#1f6feb}
-#mic.on{background:#da3633}
+#snd,#keysave{height:46px;min-width:46px;border-radius:24px;border:0;background:#238636;color:#fff;font-size:18px;padding:0 16px}
+#vstat{text-align:center;color:#8b949e;font-size:14px;padding:8px;min-height:34px}
+#vbar{display:flex;align-items:center;justify-content:space-around;padding:8px 10px;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+#big{width:88px;height:88px;border-radius:50%;border:0;background:#1f6feb;color:#fff;font-size:36px}
+#big.on{background:#da3633}
+.sm{background:#161b22;border:1px solid #30363d;color:#e6edf3;border-radius:18px;padding:10px 14px;font-size:14px}
 #setup{position:fixed;inset:0;background:#0b0f14f2;display:none;align-items:center;justify-content:center;padding:20px}
 #setup.show{display:flex}
 .box{background:#161b22;border-radius:16px;padding:20px;width:100%;max-width:420px;display:flex;flex-direction:column;gap:12px}
 .box h3,.box p{margin:0}
 </style></head>
 <body>
-<header><b>JARVIS</b><span><button id="spk">🔊</button><button id="vc">🗣</button><button id="keyb">🔑</button><button id="rst">🗑</button></span></header>
-<div id="log"></div>
-<div id="bar"><input id="inp" placeholder="Napiši poruku..." autocomplete="off"><button id="mic">🎤</button><button id="snd">➤</button></div>
+<header><b>JARVIS</b><div id="tabs"><button class="tab on" id="tt">Tekst</button><button class="tab" id="tv">Razgovor</button></div><span><button id="keyb">🔑</button><button id="rst">🗑</button></span></header>
+<section id="vtext"><div id="log"></div><div id="bar"><input id="inp" placeholder="Napiši poruku..." autocomplete="off"><button id="snd">➤</button></div></section>
+<section id="vvoice" class="hide"><div id="vlog"></div><div id="vstat">Pritisni dugme i pričaj</div><div id="vbar"><button class="sm" id="vc">🗣 Glas</button><button id="big">🎤</button><button class="sm" id="ph">🔈 Zvučnik</button></div></section>
 <div id="setup"><div class="box"><h3>API ključ</h3><p>Zalijepi svoj Gemini ključ. Ostaje samo na ovom telefonu.</p><input id="keyin" placeholder="AQ..." autocomplete="off"><button id="keysave">Sačuvaj</button></div></div>
 <script>
-const SYSTEM = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Uvijek odgovaraj na srpskom jeziku, latinicom. Oslovljavaj korisnika sa šefe. Odgovaraj vrlo kratko, najviše dvije kratke rečenice, mirno i precizno, bez markdown formata i bez emotikona, jer se odgovor izgovara naglas.";
+const SYSTEM_TEXT = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Uvijek odgovaraj na srpskom jeziku, latinicom. Oslovljavaj korisnika sa šefe. Budi jasan i sažet.";
+const SYSTEM_VOICE = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Razgovaraj na srpskom jeziku. Oslovljavaj korisnika sa šefe. Govori mirno, prirodno i vrlo kratko, jedna do dvije rečenice.";
 const MODELS = ["gemini-flash-lite-latest", "gemini-flash-latest"];
-const TTS_MODELS = ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"];
-const VOICES = ["Charon", "Orus", "Algenib", "Alnilam", "Fenrir"];
-const OPTS = VOICES.concat(["Telefon"]);
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
-const log = document.getElementById('log');
-const inp = document.getElementById('inp');
-const setup = document.getElementById('setup');
-const mic = document.getElementById('mic');
+const $ = id => document.getElementById(id);
 let key = localStorage.getItem('key') || '';
 let history = JSON.parse(localStorage.getItem('hist') || '[]');
-let speakOn = true;
-let vi = (parseInt(localStorage.getItem('vi') || '0') || 0) % OPTS.length;
-let actx = null, srcs = [], spkId = 0, rec = null;
 
-function add(role, text){
+function add(el, role, text){
   const d = document.createElement('div');
   d.className = 'm ' + role;
   d.textContent = text;
-  log.appendChild(d);
-  log.scrollTop = log.scrollHeight;
+  el.appendChild(d);
+  el.scrollTop = el.scrollHeight;
   return d;
 }
-function unlock(){
-  if(!actx) actx = new (window.AudioContext || window.webkitAudioContext)({sampleRate: 24000});
-  if(actx.state === 'suspended') actx.resume();
-}
-function stopSpeak(){
-  spkId++;
-  if(window.speechSynthesis) speechSynthesis.cancel();
-  srcs.forEach(s => { try{ s.stop(); }catch(e){} });
-  srcs = [];
-}
-function phoneVoice(t){
-  if(!window.speechSynthesis) return;
-  const u = new SpeechSynthesisUtterance(t);
-  u.lang = 'hr-HR'; u.pitch = 0.7; u.rate = 0.95;
-  speechSynthesis.speak(u);
-}
-function ttsBody(text){
-  return JSON.stringify({
-    contents: [{parts: [{text: 'Say in a calm, deep, refined and confident voice, in Serbian: ' + text}]}],
-    generationConfig: {
-      responseModalities: ['AUDIO'],
-      speechConfig: {voiceConfig: {prebuiltVoiceConfig: {voiceName: OPTS[vi]}}}
-    }
-  });
-}
-function queuePcm(b64s, next){
-  unlock();
-  const bin = atob(b64s);
-  const n = bin.length >> 1;
-  if(!n) return next;
-  const f = new Float32Array(n);
-  for(let i = 0; i < n; i++){
-    let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
-    if(v >= 32768) v -= 65536;
-    f[i] = v / 32768;
-  }
-  const ab = actx.createBuffer(1, n, 24000);
-  ab.getChannelData(0).set(f);
-  const s = actx.createBufferSource();
-  s.buffer = ab;
-  s.connect(actx.destination);
-  const t = next === 0 ? actx.currentTime + 0.25 : Math.max(actx.currentTime + 0.05, next);
-  s.start(t);
-  srcs.push(s);
-  return t + ab.duration;
-}
-async function ttsStream(text, id){
-  for(const m of TTS_MODELS){
-    try{
-      const r = await fetch(BASE + m + ':streamGenerateContent?alt=sse', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
-        body: ttsBody(text)
-      });
-      if(!r.ok) continue;
-      const rd = r.body.getReader();
-      const dec = new TextDecoder();
-      let buf = '', next = 0, got = false;
-      while(true){
-        const {done, value} = await rd.read();
-        if(done) break;
-        if(id !== spkId){ rd.cancel(); return true; }
-        buf += dec.decode(value, {stream: true});
-        let k;
-        while((k = buf.indexOf('\n')) >= 0){
-          const line = buf.slice(0, k).trim();
-          buf = buf.slice(k + 1);
-          if(!line.startsWith('data:')) continue;
-          let j;
-          try{ j = JSON.parse(line.slice(5)); }catch(e){ continue; }
-          const c = j.candidates && j.candidates[0] && j.candidates[0].content;
-          const p = c && c.parts && c.parts[0];
-          const d = p && (p.inlineData || p.inline_data);
-          if(d && d.data){ got = true; next = queuePcm(d.data, next); }
-        }
-      }
-      if(got) return true;
-    }catch(e){}
-  }
-  return false;
-}
-async function ttsFetch(text){
-  for(const m of TTS_MODELS){
-    try{
-      const r = await fetch(BASE + m + ':generateContent', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
-        body: ttsBody(text)
-      });
-      const j = await r.json();
-      if(!r.ok) continue;
-      const p = j.candidates[0].content.parts[0];
-      const d = p.inlineData || p.inline_data;
-      if(d && d.data) return d.data;
-    }catch(e){}
-  }
-  return null;
-}
-async function speak(t){
-  stopSpeak();
-  const id = spkId;
-  t = t.replace(/[*#`_]/g, '');
-  if(OPTS[vi] === 'Telefon'){ phoneVoice(t); return; }
-  if(await ttsStream(t, id)) return;
-  if(id !== spkId) return;
-  const d = await ttsFetch(t);
-  if(id !== spkId) return;
-  if(d){ queuePcm(d, 0); return; }
-  phoneVoice(t);
-}
-async function ask(contents, cfg){
+async function ask(contents){
   let last = '';
   for(let a = 0; a < 3; a++){
     for(const m of MODELS){
       let r, j;
       try{
-        const body = {system_instruction: {parts: [{text: SYSTEM}]}, contents};
-        if(cfg) body.generationConfig = cfg;
         r = await fetch(BASE + m + ':generateContent', {
           method: 'POST',
           headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
-          body: JSON.stringify(body)
+          body: JSON.stringify({system_instruction: {parts: [{text: SYSTEM_TEXT}]}, contents})
         });
         j = await r.json();
       }catch(e){ last = String(e); continue; }
@@ -193,137 +81,205 @@ function recent(){
   while(r.length && r[0].role !== 'user') r.shift();
   return r;
 }
-function save(){ localStorage.setItem('hist', JSON.stringify(history)); }
 async function sendText(){
-  const text = inp.value.trim();
+  const text = $('inp').value.trim();
   if(!text) return;
-  if(!key){ setup.classList.add('show'); return; }
-  unlock();
-  inp.value = '';
-  add('user', text);
+  if(!key){ $('setup').classList.add('show'); return; }
+  $('inp').value = '';
+  add($('log'), 'user', text);
   const ctx = recent().concat([{role: 'user', parts: [{text}]}]);
-  const wait = add('bot', '...');
+  const wait = add($('log'), 'bot', '...');
   try{
     const ans = await ask(ctx);
     history.push({role: 'user', parts: [{text}]}, {role: 'model', parts: [{text: ans}]});
-    save();
+    localStorage.setItem('hist', JSON.stringify(history));
     wait.textContent = ans;
-    if(speakOn) speak(ans);
   }catch(e){ wait.textContent = 'Greška: ' + e.message; }
 }
+function mode(m){
+  const v = m === 'v';
+  $('vtext').classList.toggle('hide', v);
+  $('vvoice').classList.toggle('hide', !v);
+  $('tt').classList.toggle('on', !v);
+  $('tv').classList.toggle('on', v);
+  if(!v) stopLive();
+}
+$('tt').onclick = () => mode('t');
+$('tv').onclick = () => mode('v');
+$('snd').onclick = sendText;
+$('inp').addEventListener('keydown', e => { if(e.key === 'Enter') sendText(); });
+$('rst').onclick = () => {
+  if(!confirm('Obrisati razgovore?')) return;
+  history = [];
+  localStorage.removeItem('hist');
+  $('log').innerHTML = '';
+  $('vlog').innerHTML = '';
+};
+$('keyb').onclick = () => $('setup').classList.add('show');
+$('keysave').onclick = () => {
+  const v = $('keyin').value.trim();
+  if(!v) return;
+  key = v;
+  localStorage.setItem('key', v);
+  $('keyin').value = '';
+  $('setup').classList.remove('show');
+};
+history.forEach(m => add($('log'), m.role === 'user' ? 'user' : 'bot', m.parts[0].text));
+if(!key) $('setup').classList.add('show');
+const LIVE_MODELS = ["gemini-live-1", "gemini-3.8-live", "gemini-4-live", "gemini-3.1-flash-live-preview"];
+const VOICES = ["Charon", "Orus", "Algenib", "Alnilam", "Fenrir"];
+const WSURL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
+let vi = (parseInt(localStorage.getItem('vi') || '0') || 0) % VOICES.length;
+let bargeIn = false;
+let ws = null, active = false, stream = null, mctx = null, node = null, msrc = null;
+let actx = null, srcs = [], nextT = 0, curU = null, curB = null;
+
+function setStat(t){ $('vstat').textContent = t; }
 function b64(buf){
   let s = '';
   const u = new Uint8Array(buf);
   for(let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
   return btoa(s);
 }
-function toWav(chunks, rate){
-  let len = 0;
-  chunks.forEach(c => len += c.length);
-  const all = new Float32Array(len);
-  let o = 0;
-  chunks.forEach(c => { all.set(c, o); o += c.length; });
-  const ratio = rate / 16000;
-  const n = Math.floor(len / ratio);
-  const pcm = new Int16Array(n);
+function speaking(){ return actx && nextT + 0.35 > actx.currentTime; }
+function flushAudio(){
+  srcs.forEach(s => { try{ s.stop(); }catch(e){} });
+  srcs = [];
+  nextT = 0;
+}
+function playChunk(b64s){
+  if(!actx) actx = new (window.AudioContext || window.webkitAudioContext)({sampleRate: 24000});
+  if(actx.state === 'suspended') actx.resume();
+  const bin = atob(b64s);
+  const n = bin.length >> 1;
+  if(!n) return;
+  const f = new Float32Array(n);
   for(let i = 0; i < n; i++){
-    const a = Math.floor(i * ratio), b = Math.min(len, Math.floor((i + 1) * ratio));
-    let s = 0;
-    for(let j = a; j < b; j++) s += all[j];
-    const v = Math.max(-1, Math.min(1, s / Math.max(1, b - a)));
-    pcm[i] = v < 0 ? v * 32768 : v * 32767;
+    let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+    if(v >= 32768) v -= 65536;
+    f[i] = v / 32768;
   }
-  const buf = new ArrayBuffer(44 + n * 2);
-  const dv = new DataView(buf);
-  const w = (p, t) => { for(let i = 0; i < t.length; i++) dv.setUint8(p + i, t.charCodeAt(i)); };
-  w(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
-  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
-  dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
-  w(36, 'data'); dv.setUint32(40, n * 2, true);
-  new Int16Array(buf, 44).set(pcm);
-  return buf;
+  const ab = actx.createBuffer(1, n, 24000);
+  ab.getChannelData(0).set(f);
+  const s = actx.createBufferSource();
+  s.buffer = ab;
+  s.connect(actx.destination);
+  const t = nextT > actx.currentTime ? nextT : actx.currentTime + 0.12;
+  s.start(t);
+  nextT = t + ab.duration;
+  srcs.push(s);
+  s.onended = () => { srcs = srcs.filter(x => x !== s); };
 }
-async function startRec(){
-  const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}});
-  const ctx = new (window.AudioContext || window.webkitAudioContext)();
-  const src = ctx.createMediaStreamSource(stream);
-  const node = ctx.createScriptProcessor(4096, 1, 1);
-  const chunks = [];
-  node.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
-  src.connect(node);
-  node.connect(ctx.destination);
-  rec = {stream, ctx, node, src, chunks};
-}
-function stopRec(){
-  const r = rec;
-  rec = null;
-  r.node.disconnect(); r.src.disconnect();
-  r.stream.getTracks().forEach(t => t.stop());
-  const rate = r.ctx.sampleRate;
-  r.ctx.close();
-  return toWav(r.chunks, rate);
-}
-async function sendVoice(buf){
-  if(buf.byteLength < 16000){ add('bot', 'Prekratko, probaj opet.'); return; }
-  const um = add('user', '🎤 ...');
-  const wait = add('bot', '...');
-  const cfg = {responseMimeType: 'application/json', responseSchema: {type: 'OBJECT', properties: {heard: {type: 'STRING'}, answer: {type: 'STRING'}}, required: ['heard', 'answer']}};
-  const msg = {role: 'user', parts: [{inline_data: {mime_type: 'audio/wav', data: b64(buf)}}, {text: 'Ovo je glasovna poruka korisnika. Vrati JSON: heard je tačan prepis onoga što je rečeno, answer je tvoj odgovor na to.'}]};
+async function startMic(){
   try{
-    const raw = await ask(recent().concat([msg]), cfg);
-    let j;
-    try{ j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); }
-    catch(e){ j = {heard: '(glasovna poruka)', answer: raw}; }
-    const heard = j.heard || '(nije razumljivo)';
-    um.textContent = heard;
-    wait.textContent = j.answer;
-    history.push({role: 'user', parts: [{text: heard}]}, {role: 'model', parts: [{text: j.answer}]});
-    save();
-    if(speakOn) speak(j.answer);
-  }catch(e){ um.textContent = '🎤'; wait.textContent = 'Greška: ' + e.message; }
+    stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
+  }catch(e){ setStat('Mikrofon: ' + e.message); stopLive(); return; }
+  mctx = new (window.AudioContext || window.webkitAudioContext)();
+  msrc = mctx.createMediaStreamSource(stream);
+  node = mctx.createScriptProcessor(2048, 1, 1);
+  const ratio = mctx.sampleRate / 16000;
+  node.onaudioprocess = e => {
+    if(!ws || ws.readyState !== 1) return;
+    if(!bargeIn && speaking()) return;
+    const x = e.inputBuffer.getChannelData(0);
+    const n = Math.floor(x.length / ratio);
+    const out = new Int16Array(n);
+    for(let i = 0; i < n; i++){
+      const a = Math.floor(i * ratio), b = Math.floor((i + 1) * ratio);
+      let s = 0;
+      for(let j = a; j < b; j++) s += x[j];
+      const v = Math.max(-1, Math.min(1, s / Math.max(1, b - a)));
+      out[i] = v < 0 ? v * 32768 : v * 32767;
+    }
+    ws.send(JSON.stringify({realtimeInput: {audio: {data: b64(out.buffer), mimeType: 'audio/pcm;rate=16000'}}}));
+  };
+  msrc.connect(node);
+  node.connect(mctx.destination);
 }
-mic.onclick = async () => {
-  unlock();
-  stopSpeak();
-  if(!key){ setup.classList.add('show'); return; }
-  if(!rec){
-    try{ await startRec(); mic.classList.add('on'); }
-    catch(e){ add('bot', 'Mikrofon: ' + e.message + '. Dozvoli mikrofon u podešavanjima aplikacije.'); }
-  }else{
-    mic.classList.remove('on');
-    sendVoice(stopRec());
-  }
-};
-document.getElementById('snd').onclick = sendText;
-inp.addEventListener('keydown', e => { if(e.key === 'Enter') sendText(); });
-document.getElementById('spk').onclick = e => {
-  speakOn = !speakOn;
-  e.target.textContent = speakOn ? '🔊' : '🔇';
-  if(!speakOn) stopSpeak();
-};
-document.getElementById('vc').onclick = () => {
-  unlock();
-  vi = (vi + 1) % OPTS.length;
+function stopLive(){
+  active = false;
+  const w = ws;
+  ws = null;
+  if(w){ try{ w.close(); }catch(e){} }
+  if(node){ try{ node.disconnect(); }catch(e){} node = null; }
+  if(msrc){ try{ msrc.disconnect(); }catch(e){} msrc = null; }
+  if(stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+  if(mctx){ try{ mctx.close(); }catch(e){} mctx = null; }
+  flushAudio();
+  $('big').classList.remove('on');
+  curU = null; curB = null;
+}
+function openWs(mi){
+  const model = LIVE_MODELS[mi];
+  let ok = false;
+  const sock = new WebSocket(WSURL + '?key=' + encodeURIComponent(key));
+  ws = sock;
+  sock.onopen = () => sock.send(JSON.stringify({setup: {
+    model: 'models/' + model,
+    generationConfig: {responseModalities: ['AUDIO'], speechConfig: {voiceConfig: {prebuiltVoiceConfig: {voiceName: VOICES[vi]}}}},
+    systemInstruction: {parts: [{text: SYSTEM_VOICE}]},
+    inputAudioTranscription: {},
+    outputAudioTranscription: {}
+  }}));
+  sock.onmessage = async e => {
+    if(sock !== ws) return;
+    let m;
+    try{ m = JSON.parse(typeof e.data === 'string' ? e.data : await e.data.text()); }catch(x){ return; }
+    if(m.setupComplete){
+      ok = true;
+      localStorage.setItem('lm', String(mi));
+      setStat('Slušam...');
+      startMic();
+      return;
+    }
+    const sc = m.serverContent;
+    const it = (sc && sc.inputTranscription) || m.inputTranscription;
+    if(it && it.text){
+      if(!curU){ curU = add($('vlog'), 'user', ''); curB = null; }
+      curU.textContent += it.text;
+    }
+    const ot = (sc && sc.outputTranscription) || m.outputTranscription;
+    if(ot && ot.text){
+      if(!curB){ curB = add($('vlog'), 'bot', ''); curU = null; }
+      curB.textContent += ot.text;
+    }
+    if(!sc) return;
+    if(sc.interrupted){ flushAudio(); curB = null; setStat('Slušam...'); }
+    const parts = sc.modelTurn && sc.modelTurn.parts;
+    if(parts) parts.forEach(p => {
+      const d = p.inlineData || p.inline_data;
+      if(d && d.data){ playChunk(d.data); setStat('Govorim...'); }
+    });
+    if(sc.turnComplete){ curU = null; curB = null; setStat('Slušam...'); }
+  };
+  sock.onclose = ev => {
+    if(sock !== ws || !active) return;
+    if(!ok && mi + 1 < LIVE_MODELS.length){ openWs(mi + 1); return; }
+    setStat(ok ? 'Veza prekinuta. Pritisni dugme.' : 'Greška ' + ev.code + ' ' + (ev.reason || ''));
+    stopLive();
+  };
+}
+function startLive(){
+  if(!key){ $('setup').classList.add('show'); return; }
+  if(!actx) actx = new (window.AudioContext || window.webkitAudioContext)({sampleRate: 24000});
+  if(actx.state === 'suspended') actx.resume();
+  active = true;
+  $('big').classList.add('on');
+  setStat('Povezujem...');
+  openWs(parseInt(localStorage.getItem('lm') || '0') || 0);
+}
+$('big').onclick = () => { if(active){ stopLive(); setStat('Pritisni dugme i pričaj'); } else startLive(); };
+$('vc').onclick = () => {
+  vi = (vi + 1) % VOICES.length;
   localStorage.setItem('vi', String(vi));
-  add('bot', 'Glas: ' + OPTS[vi]);
-  speak('Dobar dan, šefe. Jarvis na usluzi.');
+  $('vc').textContent = '🗣 ' + VOICES[vi];
+  setStat('Glas se mijenja pri sljedećem pokretanju');
 };
-document.getElementById('rst').onclick = () => {
-  if(!confirm('Obrisati pamćenje?')) return;
-  history = [];
-  localStorage.removeItem('hist');
-  log.innerHTML = '';
+$('ph').onclick = () => {
+  bargeIn = !bargeIn;
+  $('ph').textContent = bargeIn ? '🎧 Slušalice' : '🔈 Zvučnik';
+  setStat(bargeIn ? 'Možeš prekidati Jarvisa (koristi slušalice)' : 'Mikrofon šuti dok Jarvis govori');
 };
-document.getElementById('keyb').onclick = () => setup.classList.add('show');
-document.getElementById('keysave').onclick = () => {
-  const v = document.getElementById('keyin').value.trim();
-  if(!v) return;
-  key = v;
-  localStorage.setItem('key', v);
-  document.getElementById('keyin').value = '';
-  setup.classList.remove('show');
-};
-history.forEach(m => add(m.role === 'user' ? 'user' : 'bot', m.parts[0].text));
-if(!key) setup.classList.add('show');
+$('vc').textContent = '🗣 ' + VOICES[vi];
 </script>
 </body></html>
