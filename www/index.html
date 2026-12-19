@@ -31,10 +31,11 @@ header button{background:none;border:0;font-size:20px;color:#e6edf3;padding:4px 
 <div id="bar"><input id="inp" placeholder="Napiši poruku..." autocomplete="off"><button id="mic">🎤</button><button id="snd">➤</button></div>
 <div id="setup"><div class="box"><h3>API ključ</h3><p>Zalijepi svoj Gemini ključ. Ostaje samo na ovom telefonu.</p><input id="keyin" placeholder="AQ..." autocomplete="off"><button id="keysave">Sačuvaj</button></div></div>
 <script>
-const SYSTEM = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Uvijek odgovaraj na srpskom jeziku, latinicom. Oslovljavaj korisnika sa šefe. Odgovaraj kratko, najviše dvije do tri rečenice, mirno i precizno, bez markdown formata i bez emotikona, jer se odgovor izgovara naglas.";
+const SYSTEM = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Uvijek odgovaraj na srpskom jeziku, latinicom. Oslovljavaj korisnika sa šefe. Odgovaraj vrlo kratko, najviše dvije kratke rečenice, mirno i precizno, bez markdown formata i bez emotikona, jer se odgovor izgovara naglas.";
 const MODELS = ["gemini-flash-lite-latest", "gemini-flash-latest"];
 const TTS_MODELS = ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"];
 const VOICES = ["Charon", "Orus", "Algenib", "Alnilam", "Fenrir"];
+const OPTS = VOICES.concat(["Telefon"]);
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
 const log = document.getElementById('log');
 const inp = document.getElementById('inp');
@@ -43,8 +44,8 @@ const mic = document.getElementById('mic');
 let key = localStorage.getItem('key') || '';
 let history = JSON.parse(localStorage.getItem('hist') || '[]');
 let speakOn = true;
-let vi = (parseInt(localStorage.getItem('vi') || '0') || 0) % VOICES.length;
-let actx = null, playing = null, spkId = 0, rec = null;
+let vi = (parseInt(localStorage.getItem('vi') || '0') || 0) % OPTS.length;
+let actx = null, srcs = [], spkId = 0, rec = null;
 
 function add(role, text){
   const d = document.createElement('div');
@@ -61,7 +62,79 @@ function unlock(){
 function stopSpeak(){
   spkId++;
   if(window.speechSynthesis) speechSynthesis.cancel();
-  if(playing){ try{ playing.stop(); }catch(e){} playing = null; }
+  srcs.forEach(s => { try{ s.stop(); }catch(e){} });
+  srcs = [];
+}
+function phoneVoice(t){
+  if(!window.speechSynthesis) return;
+  const u = new SpeechSynthesisUtterance(t);
+  u.lang = 'hr-HR'; u.pitch = 0.7; u.rate = 0.95;
+  speechSynthesis.speak(u);
+}
+function ttsBody(text){
+  return JSON.stringify({
+    contents: [{parts: [{text: 'Say in a calm, deep, refined and confident voice, in Serbian: ' + text}]}],
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      speechConfig: {voiceConfig: {prebuiltVoiceConfig: {voiceName: OPTS[vi]}}}
+    }
+  });
+}
+function queuePcm(b64s, next){
+  unlock();
+  const bin = atob(b64s);
+  const n = bin.length >> 1;
+  if(!n) return next;
+  const f = new Float32Array(n);
+  for(let i = 0; i < n; i++){
+    let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+    if(v >= 32768) v -= 65536;
+    f[i] = v / 32768;
+  }
+  const ab = actx.createBuffer(1, n, 24000);
+  ab.getChannelData(0).set(f);
+  const s = actx.createBufferSource();
+  s.buffer = ab;
+  s.connect(actx.destination);
+  const t = next === 0 ? actx.currentTime + 0.25 : Math.max(actx.currentTime + 0.05, next);
+  s.start(t);
+  srcs.push(s);
+  return t + ab.duration;
+}
+async function ttsStream(text, id){
+  for(const m of TTS_MODELS){
+    try{
+      const r = await fetch(BASE + m + ':streamGenerateContent?alt=sse', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
+        body: ttsBody(text)
+      });
+      if(!r.ok) continue;
+      const rd = r.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '', next = 0, got = false;
+      while(true){
+        const {done, value} = await rd.read();
+        if(done) break;
+        if(id !== spkId){ rd.cancel(); return true; }
+        buf += dec.decode(value, {stream: true});
+        let k;
+        while((k = buf.indexOf('\n')) >= 0){
+          const line = buf.slice(0, k).trim();
+          buf = buf.slice(k + 1);
+          if(!line.startsWith('data:')) continue;
+          let j;
+          try{ j = JSON.parse(line.slice(5)); }catch(e){ continue; }
+          const c = j.candidates && j.candidates[0] && j.candidates[0].content;
+          const p = c && c.parts && c.parts[0];
+          const d = p && (p.inlineData || p.inline_data);
+          if(d && d.data){ got = true; next = queuePcm(d.data, next); }
+        }
+      }
+      if(got) return true;
+    }catch(e){}
+  }
+  return false;
 }
 async function ttsFetch(text){
   for(const m of TTS_MODELS){
@@ -69,13 +142,7 @@ async function ttsFetch(text){
       const r = await fetch(BASE + m + ':generateContent', {
         method: 'POST',
         headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
-        body: JSON.stringify({
-          contents: [{parts: [{text: 'Say in a calm, deep, refined and confident voice, in Serbian: ' + text}]}],
-          generationConfig: {
-            responseModalities: ['AUDIO'],
-            speechConfig: {voiceConfig: {prebuiltVoiceConfig: {voiceName: VOICES[vi]}}}
-          }
-        })
+        body: ttsBody(text)
       });
       const j = await r.json();
       if(!r.ok) continue;
@@ -86,39 +153,17 @@ async function ttsFetch(text){
   }
   return null;
 }
-function playPcm(b64s){
-  return new Promise(res => {
-    unlock();
-    const bin = atob(b64s);
-    const n = bin.length >> 1;
-    const f = new Float32Array(n);
-    for(let i = 0; i < n; i++){
-      let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
-      if(v >= 32768) v -= 65536;
-      f[i] = v / 32768;
-    }
-    const ab = actx.createBuffer(1, n, 24000);
-    ab.getChannelData(0).set(f);
-    const s = actx.createBufferSource();
-    s.buffer = ab;
-    s.connect(actx.destination);
-    s.onended = res;
-    playing = s;
-    s.start();
-  });
-}
 async function speak(t){
   stopSpeak();
   const id = spkId;
   t = t.replace(/[*#`_]/g, '');
+  if(OPTS[vi] === 'Telefon'){ phoneVoice(t); return; }
+  if(await ttsStream(t, id)) return;
+  if(id !== spkId) return;
   const d = await ttsFetch(t);
   if(id !== spkId) return;
-  if(d){ await playPcm(d); return; }
-  if(window.speechSynthesis){
-    const u = new SpeechSynthesisUtterance(t);
-    u.lang = 'hr-HR'; u.pitch = 0.7; u.rate = 0.95;
-    speechSynthesis.speak(u);
-  }
+  if(d){ queuePcm(d, 0); return; }
+  phoneVoice(t);
 }
 async function ask(contents, cfg){
   let last = '';
@@ -258,9 +303,9 @@ document.getElementById('spk').onclick = e => {
 };
 document.getElementById('vc').onclick = () => {
   unlock();
-  vi = (vi + 1) % VOICES.length;
+  vi = (vi + 1) % OPTS.length;
   localStorage.setItem('vi', String(vi));
-  add('bot', 'Glas: ' + VOICES[vi]);
+  add('bot', 'Glas: ' + OPTS[vi]);
   speak('Dobar dan, šefe. Jarvis na usluzi.');
 };
 document.getElementById('rst').onclick = () => {
