@@ -84,13 +84,62 @@ header b{color:var(--g)!important;letter-spacing:4px;text-transform:uppercase;fo
 #keysave{background:linear-gradient(135deg,var(--gl),var(--g) 55%,var(--gd))!important;color:#000!important;font-weight:600}
 ::-webkit-scrollbar{width:0}
 </style>
+<style id="meni">
+.sheet2{background:#000;border:1px solid var(--g);border-bottom:0;width:100%;max-width:520px;max-height:92%;overflow-y:auto;border-radius:26px 26px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;color:#f1e6c8}
+.sh-top{display:flex;align-items:center;justify-content:space-between;padding:6px 4px 10px}
+.sh-top b{color:var(--g);font-size:19px;font-weight:600}
+#mx{background:none;border:0;color:var(--g);padding:6px;display:flex}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tile{background:#0a0a0a;border:1px solid var(--g);border-radius:18px;padding:16px 6px;display:flex;flex-direction:column;align-items:center;gap:10px;color:#f1e6c8;font-size:16px}
+.tile svg{width:30px;height:30px}
+.tile i,.row i{color:var(--g);display:flex}
+.row{display:flex;align-items:center;gap:14px;background:#0a0a0a;border:1px solid #3a2f0c;border-radius:18px;padding:14px 16px;color:#f1e6c8;font-size:17px;text-align:left;width:100%}
+.row>span{flex:1}
+.row small{display:block;color:#8a7a45;font-size:13px;margin-top:2px}
+.row.dis{opacity:.45}
+.row em{color:#8a7a45;font-size:13px;font-style:normal}
+.sep{height:1px;background:#2a2208;margin:4px 0}
+.sw{position:relative;width:52px;height:30px;flex:none}
+.sw input{opacity:0;width:100%;height:100%;position:absolute;margin:0;z-index:2}
+.sw span{position:absolute;inset:0;background:#222;border:1px solid #444;border-radius:20px;transition:.2s}
+.sw span:after{content:'';position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#888;transition:.2s}
+.sw input:checked+span{background:var(--gd);border-color:var(--g)}
+.sw input:checked+span:after{left:25px;background:var(--gl)}
+#chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 4px 8px}
+#chips:empty{display:none}
+.chip2{display:flex;align-items:center;gap:8px;border:1px solid var(--g);border-radius:16px;padding:6px 6px 6px 12px;font-size:14px;color:#f1e6c8;max-width:100%}
+.chip2 span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
+.chip2 button{background:none;border:0;color:var(--g);font-size:18px;padding:0 6px}
+body.voice .tiles,body.voice #tvid{display:none}
+</style>
 </head>
 <body>
 <header><span class="sp"></span><b>Jarvis</b><span><button class="ib" id="newc"></button><button class="ib" id="gear"></button></span></header>
 <div id="log"></div>
-<div id="dock"><div id="pill"><button class="circ" id="plus"></button><input id="inp" placeholder="Piši ili pritisni za razgovor" autocomplete="off"><button class="circ wh" id="act"></button></div></div>
+<div id="dock"><div id="chips"></div><div id="pill"><button class="circ" id="plus"></button><input id="inp" placeholder="Piši ili pritisni za razgovor" autocomplete="off"><button class="circ wh" id="act"></button></div></div>
 <div id="vdock"><div id="vstat"></div><button id="bigm"></button><div id="vrow"><button class="circ vc" id="vplus"></button><button class="chip" id="vchip"><span id="vname"></span><span id="vud"></span></button><button class="circ vc" id="vspk"></button><button class="circ vc wh" id="vx"></button></div></div>
-<div id="menu"><div class="sheet"><button id="mvoice"></button><button id="mspk"></button><button id="mtask"></button><button id="mkey">Promijeni API ključ</button><button id="mclr">Obriši razgovor</button></div></div>
+<div id="menu"><div class="sheet2">
+<div class="sh-top"><button id="mx"><i data-ic="x"></i></button><b>Dodaj u razgovor</b><span style="width:36px"></span></div>
+<div class="tiles">
+<button class="tile" id="tcam"><i data-ic="cam"></i>Kamera</button>
+<button class="tile" id="tpho"><i data-ic="img"></i>Slike</button>
+<button class="tile" id="tfil"><i data-ic="file"></i>Fajlovi</button>
+</div>
+<button class="row" id="tvid"><i data-ic="vid"></i><span>Snimi video</span></button>
+<div class="row"><i data-ic="web"></i><span>Pretraga interneta</span><label class="sw"><input type="checkbox" id="swweb"><span></span></label></div>
+<div class="row dis"><i data-ic="plug"></i><span>Konektori</span><em>uskoro</em></div>
+<div class="row"><i data-ic="brain"></i><span>Pamćenje<small>razgovor se čuva i poslije zatvaranja</small></span><label class="sw"><input type="checkbox" id="swmem"><span></span></label></div>
+<div class="sep"></div>
+<button class="row" id="mtask"><i data-ic="task"></i><span id="mtaskt"></span></button>
+<button class="row" id="mvoice"><i data-ic="mic"></i><span id="mvoicet"></span></button>
+<button class="row" id="mspk"><i data-ic="spk"></i><span id="mspkt"></span></button>
+<button class="row" id="mkey"><i data-ic="key"></i><span>Promijeni API ključ</span></button>
+<button class="row" id="mclr"><i data-ic="trash"></i><span>Obriši razgovor</span></button>
+</div></div>
+<input type="file" id="fcam" accept="image/*" capture="environment" hidden>
+<input type="file" id="fpho" accept="image/*" multiple hidden>
+<input type="file" id="ffil" accept=".pdf,.txt,.md,.csv,.json,.log,text/*,application/pdf,video/*,audio/*" multiple hidden>
+<input type="file" id="fvid" accept="video/*" capture="environment" hidden>
 <div id="setup"><div class="box"><h3>API ključ</h3><p>Zalijepi svoj Gemini ključ. Ostaje samo na ovom telefonu.</p><input id="keyin" placeholder="AQ..." autocomplete="off"><input id="gkeyin" placeholder="Groq ključ (rezerva, nije obavezno)" autocomplete="off"><button id="keysave">Sačuvaj</button></div></div>
 <script>
 const SYSTEM_TEXT = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Uvijek odgovaraj na srpskom jeziku, latinicom. Oslovljavaj korisnika sa šefe. Budi jasan i sažet. Kad ti treba aktuelna informacija, koristi pretragu interneta.";
@@ -111,7 +160,9 @@ const I = {
   gear: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>')
 };
 let key = localStorage.getItem('key') || '';
-let history = JSON.parse(localStorage.getItem('hist') || '[]');
+let memOn = localStorage.getItem('mem') !== '0';
+let webOn = localStorage.getItem('web') !== '0';
+let history = memOn ? JSON.parse(localStorage.getItem('hist') || '[]') : [];
 
 function add(role, text){
   const d = document.createElement('div');
@@ -121,7 +172,7 @@ function add(role, text){
   $('log').scrollTop = $('log').scrollHeight;
   return d;
 }
-function save(){ localStorage.setItem('hist', JSON.stringify(history)); }
+function save(){ if(memOn) localStorage.setItem('hist', JSON.stringify(history)); }
 let taskMode = false;
 const PH = "Piši ili pritisni za razgovor";
 const MODELS_Q = ["gemini-flash-lite-latest", "gemini-flash-latest"];
@@ -221,24 +272,35 @@ function recent(){
   return r;
 }
 async function sendText(){
-  const text = $('inp').value.trim();
-  if(!text) return;
+  let text = $('inp').value.trim();
+  const files = atts.slice();
+  if(!text && !files.length) return;
   if(!key){ $('setup').classList.add('show'); return; }
+  if(!text) text = files.some(f => f.mime.indexOf('image/') === 0) ? 'Šta vidiš na ovome?' : 'Pogledaj ovaj prilog i sažmi ga.';
   $('inp').value = '';
-  syncAct();
-  add('user', text);
-  if(taskMode){
+  atts = [];
+  renderChips();
+  const bub = add('user', text);
+  if(files.length){
+    const n = document.createElement('div');
+    n.style.cssText = 'font-size:13px;opacity:.7;margin-top:6px';
+    n.textContent = 'Prilog: ' + files.map(f => f.name).join(', ');
+    bub.appendChild(n);
+  }
+  if(taskMode && !files.length){
     taskMode = false;
     $('inp').placeholder = PH;
     await runTask(text);
     return;
   }
-  const ctx = recent().concat([{role: 'user', parts: [{text}]}]);
+  const parts = files.map(f => ({inline_data: {mime_type: f.mime, data: f.data}})).concat([{text}]);
+  const ctx = recent().concat([{role: 'user', parts}]);
   const wait = add('bot', '...');
   try{
-    const r = await gen(ctx, {tools: SEARCH});
+    const r = await gen(ctx, {tools: srch()});
     const ans = r.text || '(prazan odgovor)';
-    history.push({role: 'user', parts: [{text}]}, {role: 'model', parts: [{text: ans}]});
+    const note = files.length ? ' [prilog: ' + files.map(f => f.name).join(', ') + ']' : '';
+    history.push({role: 'user', parts: [{text: text + note}]}, {role: 'model', parts: [{text: ans}]});
     save();
     wait.textContent = ans;
     srcLinks(r.meta, wait);
@@ -259,7 +321,7 @@ async function runTask(task){
     await Promise.all(steps.map(async (x, i) => {
       await new Promise(r => setTimeout(r, i * 700));
       try{
-        const r = await gen([{role: 'user', parts: [{text: 'Veliki zadatak: ' + task + '\n\nUradi samo ovaj korak: ' + x + '\nKoristi pretragu interneta po potrebi. Vrati samo najvažnije nalaze, konkretne činjenice i brojeve, najviše 150 riječi.'}]}], {tools: SEARCH, models: MODELS_T});
+        const r = await gen([{role: 'user', parts: [{text: 'Veliki zadatak: ' + task + '\n\nUradi samo ovaj korak: ' + x + '\nKoristi pretragu interneta po potrebi. Vrati samo najvažnije nalaze, konkretne činjenice i brojeve, najviše 150 riječi.'}]}], {tools: srch(), models: MODELS_T});
         found[i] = 'Korak ' + (i + 1) + ' (' + x + '):\n' + r.text;
         if(r.nosearch) limited = true;
         els[i].textContent = 'Korak ' + (i + 1) + '/' + steps.length + ' gotov: ' + x + (r.nosearch ? ' (bez pretrage, kvota)' : '');
@@ -282,7 +344,7 @@ $('mtask').onclick = () => {
   if(taskMode) $('inp').focus();
 };
 function syncAct(){
-  const has = $('inp').value.trim().length > 0;
+  const has = $('inp').value.trim().length > 0 || atts.length > 0;
   $('act').innerHTML = has ? I.send : I.wave;
   $('act').classList.toggle('send', has);
   $('act').classList.toggle('wh', !has);
@@ -294,9 +356,9 @@ function clearAll(){
   $('log').innerHTML = '';
 }
 function refreshMenu(){
-  $('mtask').textContent = taskMode ? 'Veliki zadatak: uključen (dodirni za isključivanje)' : 'Veliki zadatak (istraži i napiši izvještaj)';
-  $('mvoice').textContent = 'Glas: ' + VOICES[vi] + ' (promijeni)';
-  $('mspk').textContent = bargeIn ? 'Zvuk: slušalice (možeš prekidati)' : 'Zvuk: zvučnik (mikrofon šuti dok govori)';
+  $('mtaskt').textContent = taskMode ? 'Veliki zadatak: uključen (dodirni za isključivanje)' : 'Veliki zadatak (istraži i napiši izvještaj)';
+  $('mvoicet').textContent = 'Glas: ' + VOICES[vi] + ' (promijeni)';
+  $('mspkt').textContent = bargeIn ? 'Zvuk: slušalice (možeš prekidati)' : 'Zvuk: zvučnik (mikrofon šuti dok govori)';
 }
 function openMenu(){ refreshMenu(); $('menu').classList.add('show'); }
 $('plus').onclick = openMenu;
@@ -310,7 +372,7 @@ $('mclr').onclick = () => { $('menu').classList.remove('show'); clearAll(); };
 $('newc').onclick = clearAll;
 $('inp').addEventListener('input', syncAct);
 $('inp').addEventListener('keydown', e => { if(e.key === 'Enter') sendText(); });
-$('act').onclick = () => { if($('inp').value.trim()) sendText(); else enterVoice(); };
+$('act').onclick = () => { if($('inp').value.trim() || atts.length) sendText(); else enterVoice(); };
 $('keysave').onclick = () => {
   const v = $('keyin').value.trim();
   const g = $('gkeyin').value.trim();
@@ -517,6 +579,98 @@ $('bigm').onclick = () => {
 $('vx').onclick = exitVoice;
 $('vchip').onclick = cycleVoice;
 $('vspk').onclick = toggleSpk;
+Object.assign(I, {
+  cam: svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+  img: svg('<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M4 17l5-5 4 4 3-3 4 4"/>'),
+  file: svg('<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/>'),
+  vid: svg('<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>'),
+  web: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>'),
+  plug: svg('<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>'),
+  brain: svg('<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V4a3 3 0 0 0-3 0zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/>'),
+  task: svg('<path d="M12 3l2.5 6 6.5.5-5 4.3 1.6 6.4L12 16.5 6.4 20.2 8 13.8 3 9.5 9.5 9z"/>'),
+  key: svg('<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>'),
+  trash: svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>')
+});
+let atts = [];
+function srch(){ return webOn ? SEARCH : null; }
+function closeMenu(){ $('menu').classList.remove('show'); }
+function fileToB64(file){
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1]);
+    r.onerror = () => rej(new Error('fajl se ne može pročitati'));
+    r.readAsDataURL(file);
+  });
+}
+function shrinkImage(file){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(im.width, im.height));
+      const w = Math.round(im.width * k), h = Math.round(im.height * k);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(im, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
+    };
+    im.onerror = () => rej(new Error('slika se ne može otvoriti'));
+    im.src = url;
+  });
+}
+async function addFile(file){
+  if(!file) return;
+  try{
+    let mime = file.type || '';
+    const name = file.name || 'prilog';
+    let data;
+    if(mime.indexOf('image/') === 0){
+      data = await shrinkImage(file);
+      mime = 'image/jpeg';
+    }else{
+      if(!mime && /\.(txt|md|csv|json|log)$/i.test(name)) mime = 'text/plain';
+      if(mime.indexOf('text/') === 0) mime = 'text/plain';
+      const ok = mime === 'application/pdf' || mime === 'text/plain' || mime.indexOf('video/') === 0 || mime.indexOf('audio/') === 0;
+      if(!ok) throw new Error('ovaj tip fajla nije podržan (slike, PDF, tekst, video)');
+      if(file.size > 14 * 1024 * 1024) throw new Error('fajl je prevelik (najviše 14 MB)');
+      data = await fileToB64(file);
+    }
+    atts.push({name, mime, data});
+    renderChips();
+  }catch(e){ add('bot', 'Prilog: ' + e.message); }
+}
+function renderChips(){
+  const c = $('chips');
+  c.innerHTML = '';
+  atts.forEach((a, i) => {
+    const d = document.createElement('div');
+    d.className = 'chip2';
+    const t = document.createElement('span');
+    t.textContent = (a.mime.indexOf('image/') === 0 ? '🖼 ' : a.mime.indexOf('video/') === 0 ? '🎬 ' : '📄 ') + a.name;
+    const x = document.createElement('button');
+    x.textContent = '×';
+    x.onclick = () => { atts.splice(i, 1); renderChips(); };
+    d.appendChild(t);
+    d.appendChild(x);
+    c.appendChild(d);
+  });
+  syncAct();
+}
+[['tcam', 'fcam'], ['tpho', 'fpho'], ['tfil', 'ffil'], ['tvid', 'fvid']].forEach(p => {
+  $(p[0]).onclick = () => { closeMenu(); $(p[1]).click(); };
+  $(p[1]).onchange = async e => {
+    for(const f of e.target.files) await addFile(f);
+    e.target.value = '';
+  };
+});
+$('mx').onclick = closeMenu;
+$('swweb').checked = webOn;
+$('swmem').checked = memOn;
+$('swweb').onchange = e => { webOn = e.target.checked; localStorage.setItem('web', webOn ? '1' : '0'); };
+$('swmem').onchange = e => { memOn = e.target.checked; localStorage.setItem('mem', memOn ? '1' : '0'); if(memOn) save(); };
+document.querySelectorAll('[data-ic]').forEach(e => { e.innerHTML = I[e.dataset.ic] || ''; });
+
 $('plus').innerHTML = I.plus;
 $('vplus').innerHTML = I.plus;
 $('vx').innerHTML = I.x;

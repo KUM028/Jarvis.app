@@ -1,0 +1,28 @@
+<style id="meni">
+.sheet2{background:#000;border:1px solid var(--g);border-bottom:0;width:100%;max-width:520px;max-height:92%;overflow-y:auto;border-radius:26px 26px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;color:#f1e6c8}
+.sh-top{display:flex;align-items:center;justify-content:space-between;padding:6px 4px 10px}
+.sh-top b{color:var(--g);font-size:19px;font-weight:600}
+#mx{background:none;border:0;color:var(--g);padding:6px;display:flex}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tile{background:#0a0a0a;border:1px solid var(--g);border-radius:18px;padding:16px 6px;display:flex;flex-direction:column;align-items:center;gap:10px;color:#f1e6c8;font-size:16px}
+.tile svg{width:30px;height:30px}
+.tile i,.row i{color:var(--g);display:flex}
+.row{display:flex;align-items:center;gap:14px;background:#0a0a0a;border:1px solid #3a2f0c;border-radius:18px;padding:14px 16px;color:#f1e6c8;font-size:17px;text-align:left;width:100%}
+.row>span{flex:1}
+.row small{display:block;color:#8a7a45;font-size:13px;margin-top:2px}
+.row.dis{opacity:.45}
+.row em{color:#8a7a45;font-size:13px;font-style:normal}
+.sep{height:1px;background:#2a2208;margin:4px 0}
+.sw{position:relative;width:52px;height:30px;flex:none}
+.sw input{opacity:0;width:100%;height:100%;position:absolute;margin:0;z-index:2}
+.sw span{position:absolute;inset:0;background:#222;border:1px solid #444;border-radius:20px;transition:.2s}
+.sw span:after{content:'';position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#888;transition:.2s}
+.sw input:checked+span{background:var(--gd);border-color:var(--g)}
+.sw input:checked+span:after{left:25px;background:var(--gl)}
+#chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 4px 8px}
+#chips:empty{display:none}
+.chip2{display:flex;align-items:center;gap:8px;border:1px solid var(--g);border-radius:16px;padding:6px 6px 6px 12px;font-size:14px;color:#f1e6c8;max-width:100%}
+.chip2 span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
+.chip2 button{background:none;border:0;color:var(--g);font-size:18px;padding:0 6px}
+body.voice .tiles,body.voice #tvid{display:none}
+</style>
