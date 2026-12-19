@@ -2,7 +2,7 @@
 <html lang="sr"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#141414">
+<meta name="theme-color" content="#000000">
 <title>Jarvis</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -50,7 +50,41 @@ body.voice #vdock{display:flex}
 .box h3,.box p{margin:0}
 #keyin,#gkeyin{padding:12px 14px;border-radius:14px;border:1px solid #333;background:#141414;color:#ececec;font-size:16px;width:100%}
 #keysave{height:46px;border-radius:14px;border:0;background:#1f6feb;color:#fff;font-size:16px}
-</style></head>
+</style><style id="zlato">
+:root{--g:#d4af37;--gl:#f5d76e;--gd:#8a6d1a}
+html,body{background:#000!important;color:#f1e6c8!important}
+header{border-bottom:1px solid var(--gd)!important}
+header b{color:var(--g)!important;letter-spacing:4px;text-transform:uppercase;font-weight:600;text-shadow:0 0 14px #d4af3766}
+.ib{color:var(--g)!important}
+.user{background:#000!important;border:1px solid var(--g);color:#f1e6c8;box-shadow:0 0 10px #d4af3722}
+.bot{color:#efe3c0}
+.bot a{color:var(--g)!important}
+#dock{border-top:1px solid #1a1500}
+#pill{background:#000!important;border:1px solid var(--g)!important;box-shadow:0 0 14px #d4af3726}
+.circ{background:#000!important;border:1.5px solid var(--g)!important;color:var(--g)!important}
+.circ.wh,#act,.vc.wh{background:linear-gradient(135deg,var(--gl),var(--g) 55%,var(--gd))!important;color:#000!important;border:0!important}
+.vc{background:#000!important;border:1.5px solid var(--g)!important;color:var(--g)!important}
+.vc.act{box-shadow:0 0 0 2px var(--g),0 0 16px #d4af3777!important}
+#vdock{background:#000!important;border-top:1px solid var(--gd)}
+#vstat{color:var(--g)!important;opacity:.85}
+#bigm{background:#000!important;border:2px solid var(--g);color:var(--g);box-shadow:0 0 18px #d4af3744}
+#bigm.live{box-shadow:0 0 0 6px #d4af3733,0 0 28px #d4af3777!important}
+#bigm.mute{border-color:#a33!important;color:#a33!important;box-shadow:none!important}
+.chip{background:#000!important;border:1.5px solid var(--g)!important;color:var(--g)!important}
+#menu{background:#000c!important}
+.sheet{background:#000!important;border-top:1px solid var(--g);color:#f1e6c8}
+.sheet button{color:#f1e6c8!important;border-bottom:1px solid #2a2208;border-radius:0!important}
+.sheet button:active{background:#1a1400!important}
+#setup{background:#000000f5!important}
+.box{background:#000!important;border:1px solid var(--g)}
+.box h3{color:var(--g)}
+#keyin,#gkeyin,#inp{background:#000!important;border:1px solid var(--gd)!important;color:#f1e6c8!important}
+#inp{border:0!important}
+#inp::placeholder,#keyin::placeholder,#gkeyin::placeholder{color:#8a7a45}
+#keysave{background:linear-gradient(135deg,var(--gl),var(--g) 55%,var(--gd))!important;color:#000!important;font-weight:600}
+::-webkit-scrollbar{width:0}
+</style>
+</head>
 <body>
 <header><span class="sp"></span><b>Jarvis</b><span><button class="ib" id="newc"></button><button class="ib" id="gear"></button></span></header>
 <div id="log"></div>
