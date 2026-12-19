@@ -2,41 +2,61 @@
 <html lang="sr"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b0f14">
+<meta name="theme-color" content="#141414">
 <title>Jarvis</title>
 <style>
-*{box-sizing:border-box}
-html,body{height:100%;margin:0;background:#0b0f14;color:#e6edf3;font-family:system-ui,sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:#141414;color:#ececec;font-family:system-ui,sans-serif}
 body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
-header{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid #1f2933;gap:8px}
-header b{font-size:17px;letter-spacing:1px;color:#58a6ff}
-header button{background:none;border:0;font-size:20px;color:#e6edf3;padding:4px 6px}
-#tabs{display:flex;background:#161b22;border-radius:20px;padding:3px}
-.tab{font-size:14px!important;border-radius:16px!important;padding:6px 14px!important;color:#8b949e!important}
-.tab.on{background:#1f6feb!important;color:#fff!important}
-section{flex:1;display:flex;flex-direction:column;min-height:0}
-.hide{display:none!important}
-#log,#vlog{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
-.m{max-width:85%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;line-height:1.4;font-size:16px}
-.user{align-self:flex-end;background:#1f6feb}
-.bot{align-self:flex-start;background:#1c2530}
-#bar{display:flex;gap:8px;padding:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom));border-top:1px solid #1f2933}
-#inp,#keyin{flex:1;padding:12px 14px;border-radius:24px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:16px;width:100%}
-#snd,#keysave{height:46px;min-width:46px;border-radius:24px;border:0;background:#238636;color:#fff;font-size:18px;padding:0 16px}
-#vstat{text-align:center;color:#8b949e;font-size:14px;padding:8px;min-height:34px}
-#vbar{display:flex;align-items:center;justify-content:space-around;padding:8px 10px;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
-#big{width:88px;height:88px;border-radius:50%;border:0;background:#1f6feb;color:#fff;font-size:36px}
-#big.on{background:#da3633}
-.sm{background:#161b22;border:1px solid #30363d;color:#e6edf3;border-radius:18px;padding:10px 14px;font-size:14px}
-#setup{position:fixed;inset:0;background:#0b0f14f2;display:none;align-items:center;justify-content:center;padding:20px}
+button{font-family:inherit;color:inherit;cursor:pointer}
+svg{display:block}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px}
+header b{font-size:17px;font-weight:600}
+.sp{width:40px}
+.ib{background:none;border:0;padding:6px;border-radius:50%;width:40px;display:flex;justify-content:flex-end}
+#gear{display:none}
+body.voice #gear{display:flex}
+body.voice #newc{display:none}
+#log{flex:1;overflow-y:auto;padding:8px 16px 16px;display:flex;flex-direction:column;gap:18px}
+.m{white-space:pre-wrap;line-height:1.5}
+.user{align-self:flex-end;max-width:85%;background:#2b2b2b;padding:12px 16px;border-radius:20px;font-size:17px}
+.bot{align-self:flex-start;font-family:Georgia,'Times New Roman',serif;font-size:19px}
+#dock{padding:8px 12px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+#pill{display:flex;align-items:center;gap:8px;background:#1f1f1f;border:1px solid #333;border-radius:32px;padding:8px}
+.circ{width:46px;height:46px;border-radius:50%;border:0;background:#333;display:flex;align-items:center;justify-content:center;flex:none}
+.vc{width:56px;height:56px;background:#2a313b}
+.wh{background:#fff;color:#000}
+.vc.act{box-shadow:0 0 0 2px #58a6ff}
+#act.send{background:#1f6feb;color:#fff}
+#inp{flex:1;min-width:0;background:none;border:0;outline:0;color:#ececec;font-size:17px;padding:8px 4px}
+#vdock{display:none;flex-direction:column;align-items:center;gap:20px;padding:22px 14px;padding-bottom:calc(18px + env(safe-area-inset-bottom));background:linear-gradient(#141414,#1b2736)}
+body.voice #dock{display:none}
+body.voice #vdock{display:flex}
+#bigm{width:80px;height:80px;border-radius:50%;border:0;background:#2a313b;display:flex;align-items:center;justify-content:center}
+#bigm svg{width:34px;height:34px}
+#bigm.live{box-shadow:0 0 0 6px #1f6feb55}
+#bigm.mute{background:#5a2a2a;box-shadow:none}
+#vstat{color:#9aa4b2;font-size:14px;min-height:20px;text-align:center}
+#vrow{display:flex;align-items:center;justify-content:space-between;width:100%;gap:10px}
+.chip{display:flex;align-items:center;gap:8px;background:#2a313b;border:0;border-radius:28px;padding:0 18px;height:56px;font-size:17px}
+#menu{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;justify-content:center}
+#menu.show{display:flex}
+.sheet{background:#1f1f1f;width:100%;max-width:480px;border-radius:20px 20px 0 0;padding:12px;padding-bottom:calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:4px}
+.sheet button{background:none;border:0;text-align:left;font-size:17px;padding:14px 12px;border-radius:12px}
+.sheet button:active{background:#2b2b2b}
+#setup{position:fixed;inset:0;background:#141414f2;display:none;align-items:center;justify-content:center;padding:20px}
 #setup.show{display:flex}
-.box{background:#161b22;border-radius:16px;padding:20px;width:100%;max-width:420px;display:flex;flex-direction:column;gap:12px}
+.box{background:#1f1f1f;border-radius:16px;padding:20px;width:100%;max-width:420px;display:flex;flex-direction:column;gap:12px}
 .box h3,.box p{margin:0}
+#keyin{padding:12px 14px;border-radius:14px;border:1px solid #333;background:#141414;color:#ececec;font-size:16px;width:100%}
+#keysave{height:46px;border-radius:14px;border:0;background:#1f6feb;color:#fff;font-size:16px}
 </style></head>
 <body>
-<header><b>JARVIS</b><div id="tabs"><button class="tab on" id="tt">Tekst</button><button class="tab" id="tv">Razgovor</button></div><span><button id="keyb">🔑</button><button id="rst">🗑</button></span></header>
-<section id="vtext"><div id="log"></div><div id="bar"><input id="inp" placeholder="Napiši poruku..." autocomplete="off"><button id="snd">➤</button></div></section>
-<section id="vvoice" class="hide"><div id="vlog"></div><div id="vstat">Pritisni dugme i pričaj</div><div id="vbar"><button class="sm" id="vc">🗣 Glas</button><button id="big">🎤</button><button class="sm" id="ph">🔈 Zvučnik</button></div></section>
+<header><span class="sp"></span><b>Jarvis</b><span><button class="ib" id="newc"></button><button class="ib" id="gear"></button></span></header>
+<div id="log"></div>
+<div id="dock"><div id="pill"><button class="circ" id="plus"></button><input id="inp" placeholder="Piši ili pritisni za razgovor" autocomplete="off"><button class="circ wh" id="act"></button></div></div>
+<div id="vdock"><div id="vstat"></div><button id="bigm"></button><div id="vrow"><button class="circ vc" id="vplus"></button><button class="chip" id="vchip"><span id="vname"></span><span id="vud"></span></button><button class="circ vc" id="vspk"></button><button class="circ vc wh" id="vx"></button></div></div>
+<div id="menu"><div class="sheet"><button id="mvoice"></button><button id="mspk"></button><button id="mkey">Promijeni API ključ</button><button id="mclr">Obriši razgovor</button></div></div>
 <div id="setup"><div class="box"><h3>API ključ</h3><p>Zalijepi svoj Gemini ključ. Ostaje samo na ovom telefonu.</p><input id="keyin" placeholder="AQ..." autocomplete="off"><button id="keysave">Sačuvaj</button></div></div>
 <script>
 const SYSTEM_TEXT = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Uvijek odgovaraj na srpskom jeziku, latinicom. Oslovljavaj korisnika sa šefe. Budi jasan i sažet.";
@@ -44,17 +64,30 @@ const SYSTEM_VOICE = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stil
 const MODELS = ["gemini-flash-lite-latest", "gemini-flash-latest"];
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
 const $ = id => document.getElementById(id);
+const svg = p => '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>';
+const I = {
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  wave: svg('<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/>'),
+  send: svg('<path d="M12 19V5M5 12l7-7 7 7"/>'),
+  mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
+  x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+  spk: svg('<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6"/>'),
+  edit: svg('<path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4"/>'),
+  ud: svg('<path d="M8 9l4-4 4 4M8 15l4 4 4-4"/>'),
+  gear: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>')
+};
 let key = localStorage.getItem('key') || '';
 let history = JSON.parse(localStorage.getItem('hist') || '[]');
 
-function add(el, role, text){
+function add(role, text){
   const d = document.createElement('div');
   d.className = 'm ' + role;
   d.textContent = text;
-  el.appendChild(d);
-  el.scrollTop = el.scrollHeight;
+  $('log').appendChild(d);
+  $('log').scrollTop = $('log').scrollHeight;
   return d;
 }
+function save(){ localStorage.setItem('hist', JSON.stringify(history)); }
 async function ask(contents){
   let last = '';
   for(let a = 0; a < 3; a++){
@@ -86,36 +119,46 @@ async function sendText(){
   if(!text) return;
   if(!key){ $('setup').classList.add('show'); return; }
   $('inp').value = '';
-  add($('log'), 'user', text);
+  syncAct();
+  add('user', text);
   const ctx = recent().concat([{role: 'user', parts: [{text}]}]);
-  const wait = add($('log'), 'bot', '...');
+  const wait = add('bot', '...');
   try{
     const ans = await ask(ctx);
     history.push({role: 'user', parts: [{text}]}, {role: 'model', parts: [{text: ans}]});
-    localStorage.setItem('hist', JSON.stringify(history));
+    save();
     wait.textContent = ans;
   }catch(e){ wait.textContent = 'Greška: ' + e.message; }
 }
-function mode(m){
-  const v = m === 'v';
-  $('vtext').classList.toggle('hide', v);
-  $('vvoice').classList.toggle('hide', !v);
-  $('tt').classList.toggle('on', !v);
-  $('tv').classList.toggle('on', v);
-  if(!v) stopLive();
+function syncAct(){
+  const has = $('inp').value.trim().length > 0;
+  $('act').innerHTML = has ? I.send : I.wave;
+  $('act').classList.toggle('send', has);
+  $('act').classList.toggle('wh', !has);
 }
-$('tt').onclick = () => mode('t');
-$('tv').onclick = () => mode('v');
-$('snd').onclick = sendText;
-$('inp').addEventListener('keydown', e => { if(e.key === 'Enter') sendText(); });
-$('rst').onclick = () => {
-  if(!confirm('Obrisati razgovore?')) return;
+function clearAll(){
+  if(!confirm('Obrisati razgovor?')) return;
   history = [];
   localStorage.removeItem('hist');
   $('log').innerHTML = '';
-  $('vlog').innerHTML = '';
-};
-$('keyb').onclick = () => $('setup').classList.add('show');
+}
+function refreshMenu(){
+  $('mvoice').textContent = 'Glas: ' + VOICES[vi] + ' (promijeni)';
+  $('mspk').textContent = bargeIn ? 'Zvuk: slušalice (možeš prekidati)' : 'Zvuk: zvučnik (mikrofon šuti dok govori)';
+}
+function openMenu(){ refreshMenu(); $('menu').classList.add('show'); }
+$('plus').onclick = openMenu;
+$('vplus').onclick = openMenu;
+$('gear').onclick = openMenu;
+$('menu').onclick = e => { if(e.target === $('menu')) $('menu').classList.remove('show'); };
+$('mvoice').onclick = () => { cycleVoice(); refreshMenu(); };
+$('mspk').onclick = () => { toggleSpk(); refreshMenu(); };
+$('mkey').onclick = () => { $('menu').classList.remove('show'); $('setup').classList.add('show'); };
+$('mclr').onclick = () => { $('menu').classList.remove('show'); clearAll(); };
+$('newc').onclick = clearAll;
+$('inp').addEventListener('input', syncAct);
+$('inp').addEventListener('keydown', e => { if(e.key === 'Enter') sendText(); });
+$('act').onclick = () => { if($('inp').value.trim()) sendText(); else enterVoice(); };
 $('keysave').onclick = () => {
   const v = $('keyin').value.trim();
   if(!v) return;
@@ -124,15 +167,13 @@ $('keysave').onclick = () => {
   $('keyin').value = '';
   $('setup').classList.remove('show');
 };
-history.forEach(m => add($('log'), m.role === 'user' ? 'user' : 'bot', m.parts[0].text));
-if(!key) $('setup').classList.add('show');
 const LIVE_MODELS = ["gemini-live-1", "gemini-3.8-live", "gemini-4-live", "gemini-3.1-flash-live-preview"];
 const VOICES = ["Charon", "Orus", "Algenib", "Alnilam", "Fenrir"];
 const WSURL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
 let vi = (parseInt(localStorage.getItem('vi') || '0') || 0) % VOICES.length;
-let bargeIn = false;
+let bargeIn = false, muted = false;
 let ws = null, active = false, stream = null, mctx = null, node = null, msrc = null;
-let actx = null, srcs = [], nextT = 0, curU = null, curB = null;
+let actx = null, srcs = [], nextT = 0, curU = null, curB = null, uText = '', bText = '';
 
 function setStat(t){ $('vstat').textContent = t; }
 function b64(buf){
@@ -179,7 +220,7 @@ async function startMic(){
   node = mctx.createScriptProcessor(2048, 1, 1);
   const ratio = mctx.sampleRate / 16000;
   node.onaudioprocess = e => {
-    if(!ws || ws.readyState !== 1) return;
+    if(!ws || ws.readyState !== 1 || muted) return;
     if(!bargeIn && speaking()) return;
     const x = e.inputBuffer.getChannelData(0);
     const n = Math.floor(x.length / ratio);
@@ -196,7 +237,16 @@ async function startMic(){
   msrc.connect(node);
   node.connect(mctx.destination);
 }
+function commit(){
+  const u = uText.trim(), b = bText.trim();
+  if(u && b){
+    history.push({role: 'user', parts: [{text: u}]}, {role: 'model', parts: [{text: b}]});
+    save();
+  }
+  uText = ''; bText = ''; curU = null; curB = null;
+}
 function stopLive(){
+  commit();
   active = false;
   const w = ws;
   ws = null;
@@ -206,8 +256,7 @@ function stopLive(){
   if(stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
   if(mctx){ try{ mctx.close(); }catch(e){} mctx = null; }
   flushAudio();
-  $('big').classList.remove('on');
-  curU = null; curB = null;
+  $('bigm').classList.remove('live');
 }
 function openWs(mi){
   const model = LIVE_MODELS[mi];
@@ -235,51 +284,83 @@ function openWs(mi){
     const sc = m.serverContent;
     const it = (sc && sc.inputTranscription) || m.inputTranscription;
     if(it && it.text){
-      if(!curU){ curU = add($('vlog'), 'user', ''); curB = null; }
+      if(!curU){ if(uText || bText) commit(); curU = add('user', ''); curB = null; }
       curU.textContent += it.text;
+      uText += it.text;
     }
     const ot = (sc && sc.outputTranscription) || m.outputTranscription;
     if(ot && ot.text){
-      if(!curB){ curB = add($('vlog'), 'bot', ''); curU = null; }
+      if(!curB){ curB = add('bot', ''); curU = null; }
       curB.textContent += ot.text;
+      bText += ot.text;
     }
     if(!sc) return;
-    if(sc.interrupted){ flushAudio(); curB = null; setStat('Slušam...'); }
+    if(sc.interrupted){ flushAudio(); commit(); setStat('Slušam...'); }
     const parts = sc.modelTurn && sc.modelTurn.parts;
     if(parts) parts.forEach(p => {
       const d = p.inlineData || p.inline_data;
       if(d && d.data){ playChunk(d.data); setStat('Govorim...'); }
     });
-    if(sc.turnComplete){ curU = null; curB = null; setStat('Slušam...'); }
+    if(sc.turnComplete){ commit(); setStat('Slušam...'); }
   };
   sock.onclose = ev => {
     if(sock !== ws || !active) return;
     if(!ok && mi + 1 < LIVE_MODELS.length){ openWs(mi + 1); return; }
-    setStat(ok ? 'Veza prekinuta. Pritisni dugme.' : 'Greška ' + ev.code + ' ' + (ev.reason || ''));
+    setStat(ok ? 'Veza prekinuta. Pritisni mikrofon.' : 'Greška ' + ev.code + ' ' + (ev.reason || ''));
     stopLive();
   };
 }
 function startLive(){
-  if(!key){ $('setup').classList.add('show'); return; }
   if(!actx) actx = new (window.AudioContext || window.webkitAudioContext)({sampleRate: 24000});
   if(actx.state === 'suspended') actx.resume();
   active = true;
-  $('big').classList.add('on');
+  muted = false;
+  $('bigm').classList.remove('mute');
+  $('bigm').classList.add('live');
   setStat('Povezujem...');
   openWs(parseInt(localStorage.getItem('lm') || '0') || 0);
 }
-$('big').onclick = () => { if(active){ stopLive(); setStat('Pritisni dugme i pričaj'); } else startLive(); };
-$('vc').onclick = () => {
+function enterVoice(){
+  if(!key){ $('setup').classList.add('show'); return; }
+  document.body.classList.add('voice');
+  startLive();
+}
+function exitVoice(){
+  stopLive();
+  document.body.classList.remove('voice');
+  setStat('');
+}
+function cycleVoice(){
   vi = (vi + 1) % VOICES.length;
   localStorage.setItem('vi', String(vi));
-  $('vc').textContent = '🗣 ' + VOICES[vi];
-  setStat('Glas se mijenja pri sljedećem pokretanju');
-};
-$('ph').onclick = () => {
+  $('vname').textContent = VOICES[vi];
+  if(active) setStat('Glas se mijenja pri sljedećem pokretanju');
+}
+function toggleSpk(){
   bargeIn = !bargeIn;
-  $('ph').textContent = bargeIn ? '🎧 Slušalice' : '🔈 Zvučnik';
-  setStat(bargeIn ? 'Možeš prekidati Jarvisa (koristi slušalice)' : 'Mikrofon šuti dok Jarvis govori');
+  $('vspk').classList.toggle('act', bargeIn);
+  if(active) setStat(bargeIn ? 'Slušalice: možeš prekidati' : 'Zvučnik: mikrofon šuti dok Jarvis govori');
+}
+$('bigm').onclick = () => {
+  if(!active){ startLive(); return; }
+  muted = !muted;
+  $('bigm').classList.toggle('mute', muted);
+  setStat(muted ? 'Mikrofon isključen' : 'Slušam...');
 };
-$('vc').textContent = '🗣 ' + VOICES[vi];
+$('vx').onclick = exitVoice;
+$('vchip').onclick = cycleVoice;
+$('vspk').onclick = toggleSpk;
+$('plus').innerHTML = I.plus;
+$('vplus').innerHTML = I.plus;
+$('vx').innerHTML = I.x;
+$('vspk').innerHTML = I.spk;
+$('bigm').innerHTML = I.mic;
+$('newc').innerHTML = I.edit;
+$('gear').innerHTML = I.gear;
+$('vud').innerHTML = I.ud;
+$('vname').textContent = VOICES[vi];
+syncAct();
+history.forEach(m => add(m.role === 'user' ? 'user' : 'bot', m.parts[0].text));
+if(!key) $('setup').classList.add('show');
 </script>
 </body></html>
