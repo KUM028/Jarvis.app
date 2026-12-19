@@ -38,6 +38,8 @@ jobs:
             public void onCreate(Bundle savedInstanceState) {
               registerPlugin(SpeakerPlugin.class);
               super.onCreate(savedInstanceState);
+              getWindow().setStatusBarColor(android.graphics.Color.BLACK);
+              getWindow().setNavigationBarColor(android.graphics.Color.BLACK);
             }
           }
           EOF
