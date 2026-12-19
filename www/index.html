@@ -15,29 +15,36 @@ header button{background:none;border:0;font-size:20px;color:#e6edf3;padding:4px 
 .m{max-width:85%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;line-height:1.4;font-size:16px}
 .user{align-self:flex-end;background:#1f6feb}
 .bot{align-self:flex-start;background:#1c2530}
-#bar{display:flex;gap:8px;padding:10px;border-top:1px solid #1f2933}
+#bar{display:flex;gap:8px;padding:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom));border-top:1px solid #1f2933}
 #inp,#keyin{flex:1;padding:12px 14px;border-radius:24px;border:1px solid #30363d;background:#0d1117;color:#e6edf3;font-size:16px;width:100%}
-#snd,#keysave{height:46px;min-width:46px;border-radius:24px;border:0;background:#238636;color:#fff;font-size:18px;padding:0 16px}
+#snd,#mic,#keysave{height:46px;min-width:46px;border-radius:24px;border:0;background:#238636;color:#fff;font-size:18px;padding:0 14px}
+#mic{background:#1f6feb}
+#mic.on{background:#da3633}
 #setup{position:fixed;inset:0;background:#0b0f14f2;display:none;align-items:center;justify-content:center;padding:20px}
 #setup.show{display:flex}
 .box{background:#161b22;border-radius:16px;padding:20px;width:100%;max-width:420px;display:flex;flex-direction:column;gap:12px}
 .box h3,.box p{margin:0}
 </style></head>
 <body>
-<header><b>JARVIS</b><span><button id="spk">🔊</button><button id="keyb">🔑</button><button id="rst">🗑</button></span></header>
+<header><b>JARVIS</b><span><button id="spk">🔊</button><button id="vc">🗣</button><button id="keyb">🔑</button><button id="rst">🗑</button></span></header>
 <div id="log"></div>
-<div id="bar"><input id="inp" placeholder="Napiši poruku..." autocomplete="off"><button id="snd">➤</button></div>
+<div id="bar"><input id="inp" placeholder="Napiši poruku..." autocomplete="off"><button id="mic">🎤</button><button id="snd">➤</button></div>
 <div id="setup"><div class="box"><h3>API ključ</h3><p>Zalijepi svoj Gemini ključ. Ostaje samo na ovom telefonu.</p><input id="keyin" placeholder="AQ..." autocomplete="off"><button id="keysave">Sačuvaj</button></div></div>
 <script>
-const SYSTEM = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Uvijek odgovaraj na srpskom jeziku, latinicom. Oslovljavaj korisnika sa šefe. Odgovaraj kratko, mirno i precizno, bez markdown formata i bez emotikona.";
+const SYSTEM = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Uvijek odgovaraj na srpskom jeziku, latinicom. Oslovljavaj korisnika sa šefe. Odgovaraj kratko, najviše dvije do tri rečenice, mirno i precizno, bez markdown formata i bez emotikona, jer se odgovor izgovara naglas.";
 const MODELS = ["gemini-flash-lite-latest", "gemini-flash-latest"];
+const TTS_MODELS = ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"];
+const VOICES = ["Charon", "Orus", "Algenib", "Alnilam", "Fenrir"];
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
 const log = document.getElementById('log');
 const inp = document.getElementById('inp');
 const setup = document.getElementById('setup');
+const mic = document.getElementById('mic');
 let key = localStorage.getItem('key') || '';
 let history = JSON.parse(localStorage.getItem('hist') || '[]');
 let speakOn = true;
+let vi = (parseInt(localStorage.getItem('vi') || '0') || 0) % VOICES.length;
+let actx = null, playing = null, spkId = 0, rec = null;
 
 function add(role, text){
   const d = document.createElement('div');
@@ -47,25 +54,84 @@ function add(role, text){
   log.scrollTop = log.scrollHeight;
   return d;
 }
-function speak(t){
-  if(!window.speechSynthesis) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(t.replace(/[*#`_]/g, ''));
-  u.lang = 'hr-HR';
-  u.pitch = 0.7;
-  u.rate = 0.95;
-  speechSynthesis.speak(u);
+function unlock(){
+  if(!actx) actx = new (window.AudioContext || window.webkitAudioContext)({sampleRate: 24000});
+  if(actx.state === 'suspended') actx.resume();
 }
-async function ask(contents){
+function stopSpeak(){
+  spkId++;
+  if(window.speechSynthesis) speechSynthesis.cancel();
+  if(playing){ try{ playing.stop(); }catch(e){} playing = null; }
+}
+async function ttsFetch(text){
+  for(const m of TTS_MODELS){
+    try{
+      const r = await fetch(BASE + m + ':generateContent', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
+        body: JSON.stringify({
+          contents: [{parts: [{text: 'Say in a calm, deep, refined and confident voice, in Serbian: ' + text}]}],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {voiceConfig: {prebuiltVoiceConfig: {voiceName: VOICES[vi]}}}
+          }
+        })
+      });
+      const j = await r.json();
+      if(!r.ok) continue;
+      const p = j.candidates[0].content.parts[0];
+      const d = p.inlineData || p.inline_data;
+      if(d && d.data) return d.data;
+    }catch(e){}
+  }
+  return null;
+}
+function playPcm(b64s){
+  return new Promise(res => {
+    unlock();
+    const bin = atob(b64s);
+    const n = bin.length >> 1;
+    const f = new Float32Array(n);
+    for(let i = 0; i < n; i++){
+      let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+      if(v >= 32768) v -= 65536;
+      f[i] = v / 32768;
+    }
+    const ab = actx.createBuffer(1, n, 24000);
+    ab.getChannelData(0).set(f);
+    const s = actx.createBufferSource();
+    s.buffer = ab;
+    s.connect(actx.destination);
+    s.onended = res;
+    playing = s;
+    s.start();
+  });
+}
+async function speak(t){
+  stopSpeak();
+  const id = spkId;
+  t = t.replace(/[*#`_]/g, '');
+  const d = await ttsFetch(t);
+  if(id !== spkId) return;
+  if(d){ await playPcm(d); return; }
+  if(window.speechSynthesis){
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = 'hr-HR'; u.pitch = 0.7; u.rate = 0.95;
+    speechSynthesis.speak(u);
+  }
+}
+async function ask(contents, cfg){
   let last = '';
   for(let a = 0; a < 3; a++){
     for(const m of MODELS){
       let r, j;
       try{
+        const body = {system_instruction: {parts: [{text: SYSTEM}]}, contents};
+        if(cfg) body.generationConfig = cfg;
         r = await fetch(BASE + m + ':generateContent', {
           method: 'POST',
           headers: {'Content-Type': 'application/json', 'x-goog-api-key': key},
-          body: JSON.stringify({system_instruction: {parts: [{text: SYSTEM}]}, contents})
+          body: JSON.stringify(body)
         });
         j = await r.json();
       }catch(e){ last = String(e); continue; }
@@ -77,33 +143,125 @@ async function ask(contents){
   }
   throw new Error(last);
 }
-async function send(){
+function recent(){
+  const r = history.slice(-40);
+  while(r.length && r[0].role !== 'user') r.shift();
+  return r;
+}
+function save(){ localStorage.setItem('hist', JSON.stringify(history)); }
+async function sendText(){
   const text = inp.value.trim();
   if(!text) return;
   if(!key){ setup.classList.add('show'); return; }
+  unlock();
   inp.value = '';
   add('user', text);
-  history.push({role: 'user', parts: [{text}]});
-  let recent = history.slice(-40);
-  while(recent.length && recent[0].role !== 'user') recent.shift();
+  const ctx = recent().concat([{role: 'user', parts: [{text}]}]);
   const wait = add('bot', '...');
   try{
-    const ans = await ask(recent);
-    history.push({role: 'model', parts: [{text: ans}]});
-    localStorage.setItem('hist', JSON.stringify(history));
+    const ans = await ask(ctx);
+    history.push({role: 'user', parts: [{text}]}, {role: 'model', parts: [{text: ans}]});
+    save();
     wait.textContent = ans;
     if(speakOn) speak(ans);
-  }catch(e){
-    history.pop();
-    wait.textContent = 'Greška: ' + e.message;
-  }
+  }catch(e){ wait.textContent = 'Greška: ' + e.message; }
 }
-document.getElementById('snd').onclick = send;
-inp.addEventListener('keydown', e => { if(e.key === 'Enter') send(); });
+function b64(buf){
+  let s = '';
+  const u = new Uint8Array(buf);
+  for(let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function toWav(chunks, rate){
+  let len = 0;
+  chunks.forEach(c => len += c.length);
+  const all = new Float32Array(len);
+  let o = 0;
+  chunks.forEach(c => { all.set(c, o); o += c.length; });
+  const ratio = rate / 16000;
+  const n = Math.floor(len / ratio);
+  const pcm = new Int16Array(n);
+  for(let i = 0; i < n; i++){
+    const a = Math.floor(i * ratio), b = Math.min(len, Math.floor((i + 1) * ratio));
+    let s = 0;
+    for(let j = a; j < b; j++) s += all[j];
+    const v = Math.max(-1, Math.min(1, s / Math.max(1, b - a)));
+    pcm[i] = v < 0 ? v * 32768 : v * 32767;
+  }
+  const buf = new ArrayBuffer(44 + n * 2);
+  const dv = new DataView(buf);
+  const w = (p, t) => { for(let i = 0; i < t.length; i++) dv.setUint8(p + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+  w(36, 'data'); dv.setUint32(40, n * 2, true);
+  new Int16Array(buf, 44).set(pcm);
+  return buf;
+}
+async function startRec(){
+  const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}});
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = ctx.createMediaStreamSource(stream);
+  const node = ctx.createScriptProcessor(4096, 1, 1);
+  const chunks = [];
+  node.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  src.connect(node);
+  node.connect(ctx.destination);
+  rec = {stream, ctx, node, src, chunks};
+}
+function stopRec(){
+  const r = rec;
+  rec = null;
+  r.node.disconnect(); r.src.disconnect();
+  r.stream.getTracks().forEach(t => t.stop());
+  const rate = r.ctx.sampleRate;
+  r.ctx.close();
+  return toWav(r.chunks, rate);
+}
+async function sendVoice(buf){
+  if(buf.byteLength < 16000){ add('bot', 'Prekratko, probaj opet.'); return; }
+  const um = add('user', '🎤 ...');
+  const wait = add('bot', '...');
+  const cfg = {responseMimeType: 'application/json', responseSchema: {type: 'OBJECT', properties: {heard: {type: 'STRING'}, answer: {type: 'STRING'}}, required: ['heard', 'answer']}};
+  const msg = {role: 'user', parts: [{inline_data: {mime_type: 'audio/wav', data: b64(buf)}}, {text: 'Ovo je glasovna poruka korisnika. Vrati JSON: heard je tačan prepis onoga što je rečeno, answer je tvoj odgovor na to.'}]};
+  try{
+    const raw = await ask(recent().concat([msg]), cfg);
+    let j;
+    try{ j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); }
+    catch(e){ j = {heard: '(glasovna poruka)', answer: raw}; }
+    const heard = j.heard || '(nije razumljivo)';
+    um.textContent = heard;
+    wait.textContent = j.answer;
+    history.push({role: 'user', parts: [{text: heard}]}, {role: 'model', parts: [{text: j.answer}]});
+    save();
+    if(speakOn) speak(j.answer);
+  }catch(e){ um.textContent = '🎤'; wait.textContent = 'Greška: ' + e.message; }
+}
+mic.onclick = async () => {
+  unlock();
+  stopSpeak();
+  if(!key){ setup.classList.add('show'); return; }
+  if(!rec){
+    try{ await startRec(); mic.classList.add('on'); }
+    catch(e){ add('bot', 'Mikrofon: ' + e.message + '. Dozvoli mikrofon u podešavanjima aplikacije.'); }
+  }else{
+    mic.classList.remove('on');
+    sendVoice(stopRec());
+  }
+};
+document.getElementById('snd').onclick = sendText;
+inp.addEventListener('keydown', e => { if(e.key === 'Enter') sendText(); });
 document.getElementById('spk').onclick = e => {
   speakOn = !speakOn;
   e.target.textContent = speakOn ? '🔊' : '🔇';
-  if(!speakOn && window.speechSynthesis) speechSynthesis.cancel();
+  if(!speakOn) stopSpeak();
+};
+document.getElementById('vc').onclick = () => {
+  unlock();
+  vi = (vi + 1) % VOICES.length;
+  localStorage.setItem('vi', String(vi));
+  add('bot', 'Glas: ' + VOICES[vi]);
+  speak('Dobar dan, šefe. Jarvis na usluzi.');
 };
 document.getElementById('rst').onclick = () => {
   if(!confirm('Obrisati pamćenje?')) return;
