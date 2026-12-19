@@ -138,6 +138,7 @@ body.voice .tiles,body.voice #tvid{display:none}
 <div class="row"><i data-ic="web"></i><span>Pretraga interneta</span><label class="sw"><input type="checkbox" id="swweb"><span></span></label></div>
 <div class="row dis"><i data-ic="plug"></i><span>Konektori</span><em>uskoro</em></div>
 <div class="row"><i data-ic="brain"></i><span>Pamćenje<small>razgovor se čuva i poslije zatvaranja</small></span><label class="sw"><input type="checkbox" id="swmem"><span></span></label></div>
+<div class="row"><i data-ic="mic"></i><span>Hej Jarvis<small>probudi Jarvisa glasom</small></span><label class="sw"><input type="checkbox" id="swwake"><span></span></label></div>
 <div class="sep"></div>
 <button class="row" id="mtask"><i data-ic="task"></i><span id="mtaskt"></span></button>
 <button class="row" id="mvoice"><i data-ic="mic"></i><span id="mvoicet"></span></button>
@@ -563,11 +564,13 @@ function startLive(){
 function enterVoice(){
   if(!key){ $('setup').classList.add('show'); return; }
   document.body.classList.add('voice');
+  nat('Wake', 'pause').catch(() => {});
   startLive();
 }
 function exitVoice(){
   stopLive();
   document.body.classList.remove('voice');
+  if(wakeOn) nat('Wake', 'resume').catch(() => {});
   setStat('');
 }
 function cycleVoice(){
@@ -736,6 +739,52 @@ $('mfacts').onclick = () => { closeMenu(); renderFacts(); $('fmenu').classList.a
 $('fx').onclick = () => $('fmenu').classList.remove('show');
 $('fmenu').onclick = e => { if(e.target === $('fmenu')) $('fmenu').classList.remove('show'); };
 $('fclr').onclick = () => { if(!confirm('Obrisati sve što pamtim o tebi?')) return; facts = []; saveFacts(); renderFacts(); };
+
+let wakeOn = localStorage.getItem('wake') === '1';
+async function nat(name, method, args){
+  const C = window.Capacitor;
+  if(C && C.Plugins && C.Plugins[name]) return await C.Plugins[name][method](args || {});
+  if(C && C.nativePromise) return await C.nativePromise(name, method, args || {});
+  throw new Error('radi samo u aplikaciji');
+}
+async function wakeCheck(){
+  try{
+    const r = await nat('Wake', 'consume');
+    if(r && r.err) add('bot', 'Hej Jarvis greška: ' + r.err);
+    if(r && r.wake && !document.body.classList.contains('voice')) enterVoice();
+  }catch(e){}
+}
+async function wakeStart(first){
+  try{
+    if(first){
+      const st = await navigator.mediaDevices.getUserMedia({audio: true});
+      st.getTracks().forEach(t => t.stop());
+      const o = await nat('Wake', 'overlay');
+      if(!o.granted){
+        add('bot', 'Da bi Jarvis iskočio kad kažeš "Hey Jarvis", uključi "Prikaži preko drugih aplikacija" za Jarvis. Otvaram podešavanja, pa se vrati ovdje.');
+        await nat('Wake', 'openOverlay');
+      }
+    }
+    await nat('Wake', 'start', {key: 'vosk'});
+    setTimeout(wakeCheck, 12000);
+    return true;
+  }catch(e){ add('bot', 'Hej Jarvis: ' + e.message); return false; }
+}
+$('swwake').checked = wakeOn;
+$('swwake').onchange = async e => {
+  if(e.target.checked){
+    wakeOn = await wakeStart(true);
+    e.target.checked = wakeOn;
+  }else{
+    wakeOn = false;
+    try{ await nat('Wake', 'stop'); }catch(x){}
+  }
+  localStorage.setItem('wake', wakeOn ? '1' : '0');
+};
+window.__wake = () => { wakeCheck(); };
+document.addEventListener('visibilitychange', () => { if(!document.hidden) wakeCheck(); });
+wakeCheck();
+if(wakeOn) wakeStart(false);
 
 $('plus').innerHTML = I.plus;
 $('vplus').innerHTML = I.plus;
