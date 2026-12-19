@@ -48,7 +48,7 @@ body.voice #vdock{display:flex}
 #setup.show{display:flex}
 .box{background:#1f1f1f;border-radius:16px;padding:20px;width:100%;max-width:420px;display:flex;flex-direction:column;gap:12px}
 .box h3,.box p{margin:0}
-#keyin{padding:12px 14px;border-radius:14px;border:1px solid #333;background:#141414;color:#ececec;font-size:16px;width:100%}
+#keyin,#gkeyin{padding:12px 14px;border-radius:14px;border:1px solid #333;background:#141414;color:#ececec;font-size:16px;width:100%}
 #keysave{height:46px;border-radius:14px;border:0;background:#1f6feb;color:#fff;font-size:16px}
 </style></head>
 <body>
@@ -57,7 +57,7 @@ body.voice #vdock{display:flex}
 <div id="dock"><div id="pill"><button class="circ" id="plus"></button><input id="inp" placeholder="Piši ili pritisni za razgovor" autocomplete="off"><button class="circ wh" id="act"></button></div></div>
 <div id="vdock"><div id="vstat"></div><button id="bigm"></button><div id="vrow"><button class="circ vc" id="vplus"></button><button class="chip" id="vchip"><span id="vname"></span><span id="vud"></span></button><button class="circ vc" id="vspk"></button><button class="circ vc wh" id="vx"></button></div></div>
 <div id="menu"><div class="sheet"><button id="mvoice"></button><button id="mspk"></button><button id="mtask"></button><button id="mkey">Promijeni API ključ</button><button id="mclr">Obriši razgovor</button></div></div>
-<div id="setup"><div class="box"><h3>API ključ</h3><p>Zalijepi svoj Gemini ključ. Ostaje samo na ovom telefonu.</p><input id="keyin" placeholder="AQ..." autocomplete="off"><button id="keysave">Sačuvaj</button></div></div>
+<div id="setup"><div class="box"><h3>API ključ</h3><p>Zalijepi svoj Gemini ključ. Ostaje samo na ovom telefonu.</p><input id="keyin" placeholder="AQ..." autocomplete="off"><input id="gkeyin" placeholder="Groq ključ (rezerva, nije obavezno)" autocomplete="off"><button id="keysave">Sačuvaj</button></div></div>
 <script>
 const SYSTEM_TEXT = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Uvijek odgovaraj na srpskom jeziku, latinicom. Oslovljavaj korisnika sa šefe. Budi jasan i sažet. Kad ti treba aktuelna informacija, koristi pretragu interneta.";
 const SYSTEM_VOICE = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Razgovaraj na srpskom jeziku. Oslovljavaj korisnika sa šefe. Ovo je glasovni razgovor: ti imaš glas i govoriš naglas, nikada ne tvrdi da nemaš glas. Za aktuelne informacije koristi pretragu. Govori mirno, prirodno i vrlo kratko, jedna do dvije rečenice.";
@@ -94,7 +94,7 @@ const MODELS_Q = ["gemini-flash-lite-latest", "gemini-flash-latest"];
 const MODELS_T = ["gemini-flash-lite-latest", "gemini-flash-latest"];
 const SEARCH = [{google_search: {}}, {url_context: {}}];
 
-async function gen(contents, o){
+async function gen0(contents, o){
   o = o || {};
   const models = o.models || MODELS_Q;
   let last = '';
@@ -123,6 +123,7 @@ async function gen(contents, o){
         nr.nosearch = true;
         return nr;
       }
+      if(r.status === 429 && localStorage.getItem('gkey')) throw new Error(last);
       if(![429, 500, 503].includes(r.status)){
         if(o.tools) return gen(contents, Object.assign({}, o, {tools: null}));
         throw new Error(last);
@@ -131,6 +132,36 @@ async function gen(contents, o){
     await new Promise(s => setTimeout(s, 5000 * (a + 1)));
   }
   throw new Error(last);
+}
+async function groqGen(contents, system, json){
+  const gk = localStorage.getItem('gkey');
+  let last = '';
+  for(const m of ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']){
+    try{
+      const messages = [{role: 'system', content: system}].concat(contents.map(c => ({role: c.role === 'model' ? 'assistant' : 'user', content: c.parts.map(p => p.text || '').join('')})));
+      const body = {model: m, messages};
+      if(json) body.response_format = {type: 'json_object'};
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + gk},
+        body: JSON.stringify(body)
+      });
+      const j = await r.json();
+      if(r.ok) return (j.choices[0].message.content || '').trim();
+      last = r.status + ' ' + JSON.stringify(j).slice(0, 200);
+    }catch(e){ last = String(e); }
+  }
+  throw new Error('Groq: ' + last);
+}
+async function gen(contents, o){
+  try{ return await gen0(contents, o); }
+  catch(e){
+    if(localStorage.getItem('gkey') && /429|quota|RESOURCE_EXHAUSTED|503|UNAVAILABLE/.test(e.message)){
+      const t = await groqGen(contents, (o && o.system) || SYSTEM_TEXT, o && o.json);
+      return {text: t, meta: null, nosearch: true};
+    }
+    throw e;
+  }
 }
 function srcLinks(meta, el){
   const ch = (meta && meta.groundingChunks) || [];
@@ -244,10 +275,12 @@ $('inp').addEventListener('keydown', e => { if(e.key === 'Enter') sendText(); })
 $('act').onclick = () => { if($('inp').value.trim()) sendText(); else enterVoice(); };
 $('keysave').onclick = () => {
   const v = $('keyin').value.trim();
-  if(!v) return;
-  key = v;
-  localStorage.setItem('key', v);
+  const g = $('gkeyin').value.trim();
+  if(!v && !g) return;
+  if(v){ key = v; localStorage.setItem('key', v); }
+  if(g) localStorage.setItem('gkey', g);
   $('keyin').value = '';
+  $('gkeyin').value = '';
   $('setup').classList.remove('show');
 };
 const LIVE_MODELS = ["gemini-live-1", "gemini-3.8-live", "gemini-4-live", "gemini-3.1-flash-live-preview"];
