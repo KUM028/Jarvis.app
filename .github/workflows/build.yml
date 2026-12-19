@@ -306,7 +306,36 @@ jobs:
           sed -i 's|</application>|    <service android:name=".WakeService" android:exported="false" android:foregroundServiceType="microphone" />\n    </application>|' android/app/src/main/AndroidManifest.xml
           sed -i "s|^dependencies {|dependencies {\n    implementation 'com.alphacephei:vosk-android:0.3.47'\n    implementation 'net.java.dev.jna:jna:5.13.0@aar'|" android/app/build.gradle
       - run: npx cap sync android
-      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - name: Kljuc
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KS_PASS: ${{ secrets.KS_PASS }}
+        run: |
+          if [ -z "$KS_PASS" ]; then echo "Nema tajne KS_PASS u Settings, Secrets"; exit 1; fi
+          if gh release download keystore -p jarvis.keystore.enc 2>/dev/null; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -in jarvis.keystore.enc -out jarvis.keystore -pass env:KS_PASS
+          else
+            keytool -genkeypair -keystore jarvis.keystore -alias jarvis -keyalg RSA -keysize 2048 -validity 36500 -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=Jarvis, O=Jarvis, C=RS"
+            openssl enc -aes-256-cbc -pbkdf2 -salt -in jarvis.keystore -out jarvis.keystore.enc -pass env:KS_PASS
+            gh release create keystore jarvis.keystore.enc --title keystore --notes "sifrovan kljuc, ne brisati"
+          fi
+          echo "KS_FILE=$PWD/jarvis.keystore" >> $GITHUB_ENV
+          cat >> android/app/build.gradle << 'GR'
+          android {
+              signingConfigs {
+                  debug {
+                      storeFile file(System.getenv("KS_FILE"))
+                      storePassword System.getenv("KS_PASS")
+                      keyAlias "jarvis"
+                      keyPassword System.getenv("KS_PASS")
+                  }
+              }
+          }
+          GR
+      - name: Gradle
+        env:
+          KS_PASS: ${{ secrets.KS_PASS }}
+        run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: jarvis-apk
