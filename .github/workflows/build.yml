@@ -31,15 +31,40 @@ jobs:
           D=android/app/src/main/java/com/kum/jarvis
           cat > $D/MainActivity.java << 'EOF'
           package com.kum.jarvis;
+          import android.graphics.Color;
+          import android.graphics.drawable.ColorDrawable;
           import android.os.Bundle;
+          import android.view.View;
+          import android.view.Window;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
           import com.getcapacitor.BridgeActivity;
           public class MainActivity extends BridgeActivity {
             @Override
             public void onCreate(Bundle savedInstanceState) {
               registerPlugin(SpeakerPlugin.class);
               super.onCreate(savedInstanceState);
-              getWindow().setStatusBarColor(android.graphics.Color.BLACK);
-              getWindow().setNavigationBarColor(android.graphics.Color.BLACK);
+              applyBlack();
+              final View v = getWindow().getDecorView();
+              v.postDelayed(new Runnable() { public void run() { applyBlack(); } }, 700);
+            }
+            @Override
+            public void onResume() {
+              super.onResume();
+              applyBlack();
+            }
+            private void applyBlack() {
+              Window w = getWindow();
+              w.setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+              w.getDecorView().setBackgroundColor(Color.BLACK);
+              w.setStatusBarColor(Color.BLACK);
+              w.setNavigationBarColor(Color.BLACK);
+              if (android.os.Build.VERSION.SDK_INT >= 29) {
+                w.setNavigationBarContrastEnforced(false);
+              }
+              WindowInsetsControllerCompat c = WindowCompat.getInsetsController(w, w.getDecorView());
+              c.setAppearanceLightStatusBars(false);
+              c.setAppearanceLightNavigationBars(false);
             }
           }
           EOF

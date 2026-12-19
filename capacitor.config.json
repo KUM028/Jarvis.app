@@ -1,1 +1,1 @@
-{"appId":"com.kum.jarvis","appName":"Jarvis","webDir":"www","server":{"url":"https://kum028.github.io/Jarvis.app/www/","allowNavigation":["kum028.github.io"]}}
+{"appId": "com.kum.jarvis", "appName": "Jarvis", "webDir": "www", "server": {"url": "https://kum028.github.io/Jarvis.app/www/", "allowNavigation": ["kum028.github.io"]}, "backgroundColor": "#000000"}
