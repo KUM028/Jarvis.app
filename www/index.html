@@ -91,7 +91,7 @@ function save(){ localStorage.setItem('hist', JSON.stringify(history)); }
 let taskMode = false;
 const PH = "Piši ili pritisni za razgovor";
 const MODELS_Q = ["gemini-flash-lite-latest", "gemini-flash-latest"];
-const MODELS_T = ["gemini-flash-latest", "gemini-flash-lite-latest"];
+const MODELS_T = ["gemini-flash-lite-latest", "gemini-flash-latest"];
 const SEARCH = [{google_search: {}}, {url_context: {}}];
 
 async function gen(contents, o){
@@ -118,12 +118,17 @@ async function gen(contents, o){
         return {text: parts.map(p => p.text || '').join('').trim(), meta: c && c.groundingMetadata};
       }
       last = r.status + ' ' + JSON.stringify(j).slice(0, 200);
+      if(r.status === 429 && o.tools){
+        const nr = await gen(contents, Object.assign({}, o, {tools: null}));
+        nr.nosearch = true;
+        return nr;
+      }
       if(![429, 500, 503].includes(r.status)){
         if(o.tools) return gen(contents, Object.assign({}, o, {tools: null}));
         throw new Error(last);
       }
     }
-    await new Promise(s => setTimeout(s, 2000 * (a + 1)));
+    await new Promise(s => setTimeout(s, 5000 * (a + 1)));
   }
   throw new Error(last);
 }
@@ -180,20 +185,23 @@ async function runTask(task){
     const p = await gen([{role: 'user', parts: [{text: 'Zadatak: ' + task + '\n\nRazbij zadatak na 3 do 5 konkretnih koraka istraživanja. Vrati JSON oblika {"steps":["...","..."]}.'}]}], {json: true, models: MODELS_T});
     let steps = [];
     try{ steps = JSON.parse(p.text).steps || []; }catch(e){}
-    steps = steps.slice(0, 5);
+    steps = steps.slice(0, 4);
     if(!steps.length) steps = [task];
     box.textContent = 'Plan:\n' + steps.map((s, i) => (i + 1) + '. ' + s).join('\n');
     const found = [];
+    let limited = false;
     for(let i = 0; i < steps.length; i++){
       const st = add('bot', 'Korak ' + (i + 1) + '/' + steps.length + ': ' + steps[i] + ' ...');
       const prev = found.join('\n\n').slice(-6000);
       const r = await gen([{role: 'user', parts: [{text: 'Veliki zadatak: ' + task + '\n\nDosadašnji nalazi:\n' + (prev || '(nema)') + '\n\nSada uradi samo ovaj korak: ' + steps[i] + '\nKoristi pretragu interneta po potrebi. Vrati sažete, tačne nalaze sa konkretnim činjenicama i brojevima.'}]}], {tools: SEARCH, models: MODELS_T});
       found.push('Korak ' + (i + 1) + ' (' + steps[i] + '):\n' + r.text);
-      st.textContent = 'Korak ' + (i + 1) + '/' + steps.length + ' gotov: ' + steps[i];
+      if(r.nosearch) limited = true;
+      st.textContent = 'Korak ' + (i + 1) + '/' + steps.length + ' gotov: ' + steps[i] + (r.nosearch ? ' (bez pretrage, kvota)' : '');
+      await new Promise(s => setTimeout(s, 4000));
     }
     const fin = add('bot', 'Sastavljam izvještaj...');
     const f = await gen([{role: 'user', parts: [{text: 'Zadatak: ' + task + '\n\nNalazi:\n' + found.join('\n\n').slice(-12000) + '\n\nNapiši konačan, jasan i kompletan odgovor na zadatak na srpskom jeziku, latinicom, strukturisano i konkretno. Ne izmišljaj ono što nije u nalazima.'}]}], {models: MODELS_T});
-    fin.textContent = f.text || '(prazan odgovor)';
+    fin.textContent = (limited ? 'Napomena: pretraga interneta je bila ograničena kvotom, pa dio nalaza dolazi iz znanja modela i može biti zastario.\n\n' : '') + (f.text || '(prazan odgovor)');
     history.push({role: 'user', parts: [{text: 'Veliki zadatak: ' + task}]}, {role: 'model', parts: [{text: fin.textContent}]});
     save();
   }catch(e){ add('bot', 'Greška: ' + e.message); }
