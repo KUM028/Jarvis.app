@@ -129,7 +129,7 @@ async function gen0(contents, o){
         throw new Error(last);
       }
     }
-    await new Promise(s => setTimeout(s, 5000 * (a + 1)));
+    await new Promise(s => setTimeout(s, 2500 * (a + 1)));
   }
   throw new Error(last);
 }
@@ -213,25 +213,29 @@ async function sendText(){
 async function runTask(task){
   const box = add('bot', 'Pravim plan...');
   try{
-    const p = await gen([{role: 'user', parts: [{text: 'Zadatak: ' + task + '\n\nRazbij zadatak na 3 do 5 konkretnih koraka istraživanja. Vrati JSON oblika {"steps":["...","..."]}.'}]}], {json: true, models: MODELS_T});
+    const p = await gen([{role: 'user', parts: [{text: 'Zadatak: ' + task + '\n\nRazbij zadatak na 3 do 4 konkretna, međusobno nezavisna koraka istraživanja. Vrati JSON oblika {"steps":["...","..."]}.'}]}], {json: true, models: MODELS_Q});
     let steps = [];
     try{ steps = JSON.parse(p.text).steps || []; }catch(e){}
     steps = steps.slice(0, 4);
     if(!steps.length) steps = [task];
-    box.textContent = 'Plan:\n' + steps.map((s, i) => (i + 1) + '. ' + s).join('\n');
-    const found = [];
+    box.textContent = 'Plan:\n' + steps.map((x, i) => (i + 1) + '. ' + x).join('\n');
+    const found = new Array(steps.length);
     let limited = false;
-    for(let i = 0; i < steps.length; i++){
-      const st = add('bot', 'Korak ' + (i + 1) + '/' + steps.length + ': ' + steps[i] + ' ...');
-      const prev = found.join('\n\n').slice(-6000);
-      const r = await gen([{role: 'user', parts: [{text: 'Veliki zadatak: ' + task + '\n\nDosadašnji nalazi:\n' + (prev || '(nema)') + '\n\nSada uradi samo ovaj korak: ' + steps[i] + '\nKoristi pretragu interneta po potrebi. Vrati sažete, tačne nalaze sa konkretnim činjenicama i brojevima.'}]}], {tools: SEARCH, models: MODELS_T});
-      found.push('Korak ' + (i + 1) + ' (' + steps[i] + '):\n' + r.text);
-      if(r.nosearch) limited = true;
-      st.textContent = 'Korak ' + (i + 1) + '/' + steps.length + ' gotov: ' + steps[i] + (r.nosearch ? ' (bez pretrage, kvota)' : '');
-      await new Promise(s => setTimeout(s, 4000));
-    }
+    const els = steps.map((x, i) => add('bot', 'Korak ' + (i + 1) + '/' + steps.length + ': ' + x + ' ...'));
+    await Promise.all(steps.map(async (x, i) => {
+      await new Promise(r => setTimeout(r, i * 700));
+      try{
+        const r = await gen([{role: 'user', parts: [{text: 'Veliki zadatak: ' + task + '\n\nUradi samo ovaj korak: ' + x + '\nKoristi pretragu interneta po potrebi. Vrati samo najvažnije nalaze, konkretne činjenice i brojeve, najviše 150 riječi.'}]}], {tools: SEARCH, models: MODELS_T});
+        found[i] = 'Korak ' + (i + 1) + ' (' + x + '):\n' + r.text;
+        if(r.nosearch) limited = true;
+        els[i].textContent = 'Korak ' + (i + 1) + '/' + steps.length + ' gotov: ' + x + (r.nosearch ? ' (bez pretrage, kvota)' : '');
+      }catch(e){
+        found[i] = 'Korak ' + (i + 1) + ' nije uspio: ' + e.message;
+        els[i].textContent = 'Korak ' + (i + 1) + ' nije uspio.';
+      }
+    }));
     const fin = add('bot', 'Sastavljam izvještaj...');
-    const f = await gen([{role: 'user', parts: [{text: 'Zadatak: ' + task + '\n\nNalazi:\n' + found.join('\n\n').slice(-12000) + '\n\nNapiši konačan, jasan i kompletan odgovor na zadatak na srpskom jeziku, latinicom, strukturisano i konkretno. Ne izmišljaj ono što nije u nalazima.'}]}], {models: MODELS_T});
+    const f = await gen([{role: 'user', parts: [{text: 'Zadatak: ' + task + '\n\nNalazi:\n' + found.filter(Boolean).join('\n\n').slice(-12000) + '\n\nNapiši konačan, jasan i kompletan odgovor na zadatak na srpskom jeziku, latinicom, strukturisano i konkretno, najviše oko 250 riječi. Ne izmišljaj ono što nije u nalazima.'}]}], {models: MODELS_T});
     fin.textContent = (limited ? 'Napomena: pretraga interneta je bila ograničena kvotom, pa dio nalaza dolazi iz znanja modela i može biti zastario.\n\n' : '') + (f.text || '(prazan odgovor)');
     history.push({role: 'user', parts: [{text: 'Veliki zadatak: ' + task}]}, {role: 'model', parts: [{text: fin.textContent}]});
     save();
