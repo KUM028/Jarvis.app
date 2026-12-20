@@ -121,6 +121,21 @@ body.voice .tiles,body.voice #tvid{display:none}
 .fact button{background:none;border:0;color:var(--g);font-size:22px;line-height:1;padding:0 4px}
 #fx{background:none;border:0;color:var(--g);padding:6px;display:flex}
 </style>
+<style id="kartice">
+.uimgs{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+.uimgs img{width:100%;border-radius:14px;display:block}
+.ufile{border:1px solid var(--g);border-radius:12px;padding:8px 12px;font-size:14px}
+#lb{position:fixed;inset:0;background:#000;display:none;align-items:center;justify-content:center;z-index:50}
+#lb.show{display:flex}
+#lb img{max-width:100%;max-height:100%}
+.cards{display:flex;flex-direction:column;gap:12px;margin-top:14px;font-family:system-ui,sans-serif}
+.card{display:block;border:1px solid var(--gd);border-radius:16px;overflow:hidden;text-decoration:none;color:#f1e6c8;background:#050505}
+.card img{width:100%;max-height:180px;object-fit:cover;display:block}
+.cb{padding:12px 14px}
+.ct{font-weight:600;font-size:16px;line-height:1.3;color:var(--g)}
+.cd{font-size:14px;line-height:1.4;margin-top:6px;opacity:.85;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.cu{font-size:12px;opacity:.55;margin-top:8px}
+</style>
 </head>
 <body>
 <header><span class="sp"></span><b>Jarvis</b><span><button class="ib" id="newc"></button><button class="ib" id="gear"></button></span></header>
@@ -152,6 +167,7 @@ body.voice .tiles,body.voice #tvid{display:none}
 <input type="file" id="ffil" accept=".pdf,.txt,.md,.csv,.json,.log,text/*,application/pdf,video/*,audio/*" multiple hidden>
 <input type="file" id="fvid" accept="video/*" capture="environment" hidden>
 <div id="fmenu"><div class="sheet2"><div class="sh-top"><button id="fx"><i data-ic="x"></i></button><b>Šta pamtim o tebi</b><span style="width:36px"></span></div><div id="flist"></div><button class="row" id="fclr"><i data-ic="trash"></i><span>Obriši sve što pamtim</span></button></div></div>
+<div id="lb"><img id="lbi"></div>
 <div id="setup"><div class="box"><h3>API ključ</h3><p>Zalijepi svoj Gemini ključ. Ostaje samo na ovom telefonu.</p><input id="keyin" placeholder="AQ..." autocomplete="off"><input id="gkeyin" placeholder="Groq ključ (rezerva, nije obavezno)" autocomplete="off"><button id="keysave">Sačuvaj</button></div></div>
 <script>
 const SYSTEM_TEXT = "Ti si Jarvis, uglađen i duhovit lični AI asistent u stilu Jarvisa iz Iron Mana. Uvijek odgovaraj na srpskom jeziku, latinicom. Oslovljavaj korisnika sa šefe. Budi jasan i sažet. Kad korisnik traži da nešto zapamtiš, potvrdi kratko, to se zaista pamti. Kad ti treba aktuelna informacija, koristi pretragu interneta.";
@@ -184,7 +200,20 @@ function add(role, text){
   $('log').scrollTop = $('log').scrollHeight;
   return d;
 }
-function save(){ if(memOn) localStorage.setItem('hist', JSON.stringify(history)); if(typeof tick === 'function') tick(); }
+function save(){
+  if(memOn){
+    let n = 0;
+    for(let i = history.length - 1; i >= 0; i--){
+      if(history[i].imgs){ n++; if(n > 12) delete history[i].imgs; }
+    }
+    try{ localStorage.setItem('hist', JSON.stringify(history)); }
+    catch(e){
+      history.forEach(m => { delete m.imgs; });
+      try{ localStorage.setItem('hist', JSON.stringify(history)); }catch(x){}
+    }
+  }
+  if(typeof tick === 'function') tick();
+}
 let taskMode = false;
 const PH = "Piši ili pritisni za razgovor";
 const MODELS_Q = ["gemini-flash-lite-latest", "gemini-flash-latest"];
@@ -260,26 +289,8 @@ async function gen(contents, o){
     throw e;
   }
 }
-function srcLinks(meta, el){
-  const ch = (meta && meta.groundingChunks) || [];
-  const seen = {};
-  const list = ch.map(c => c.web).filter(w => w && w.uri && !seen[w.uri] && (seen[w.uri] = 1)).slice(0, 4);
-  if(!list.length) return;
-  const d = document.createElement('div');
-  d.style.cssText = 'margin-top:10px;font:13px system-ui,sans-serif;color:#9aa4b2';
-  d.append('Izvori: ');
-  list.forEach(w => {
-    const a = document.createElement('a');
-    a.href = w.uri;
-    a.target = '_blank';
-    a.textContent = w.title || w.uri;
-    a.style.cssText = 'color:#58a6ff;margin-right:8px';
-    d.appendChild(a);
-  });
-  el.appendChild(d);
-}
 function recent(){
-  const r = history.slice(-40);
+  const r = history.slice(-40).map(m => ({role: m.role, parts: m.parts}));
   while(r.length && r[0].role !== 'user') r.shift();
   return r;
 }
@@ -293,12 +304,7 @@ async function sendText(){
   atts = [];
   renderChips();
   const bub = add('user', text);
-  if(files.length){
-    const n = document.createElement('div');
-    n.style.cssText = 'font-size:13px;opacity:.7;margin-top:6px';
-    n.textContent = 'Prilog: ' + files.map(f => f.name).join(', ');
-    bub.appendChild(n);
-  }
+  if(files.length) attachView(bub, files);
   if(taskMode && !files.length){
     taskMode = false;
     $('inp').placeholder = PH;
@@ -312,7 +318,7 @@ async function sendText(){
     const r = await gen(ctx, {tools: srch()});
     const ans = r.text || '(prazan odgovor)';
     const note = files.length ? ' [prilog: ' + files.map(f => f.name).join(', ') + ']' : '';
-    history.push({role: 'user', parts: [{text: text + note}]}, {role: 'model', parts: [{text: ans}]});
+    history.push({role: 'user', parts: [{text: text + note}], imgs: files.filter(f => f.thumb).map(f => f.thumb)}, {role: 'model', parts: [{text: ans}]});
     save();
     wait.textContent = ans;
     srcLinks(r.meta, wait);
@@ -540,7 +546,8 @@ function openWs(mi, tools){
       const d = p.inlineData || p.inline_data;
       if(d && d.data){ playChunk(d.data); setStat('Govorim...'); }
     });
-    if(sc.turnComplete){ commit(); setStat('Slušam...'); }
+    if(sc.groundingMetadata && !gmShown){ gmShown = true; try{ const h = document.createElement('div'); h.className = 'm bot'; $('log').appendChild(h); srcLinks(sc.groundingMetadata, h); }catch(e){} }
+    if(sc.turnComplete){ gmShown = false; commit(); setStat('Slušam...'); }
   };
   sock.onclose = ev => {
     if(sock !== ws || !active) return;
@@ -639,9 +646,10 @@ async function addFile(file){
   try{
     let mime = file.type || '';
     const name = file.name || 'prilog';
-    let data;
+    let data, thumb = '';
     if(mime.indexOf('image/') === 0){
       data = await shrinkImage(file);
+      thumb = await makeThumb(file);
       mime = 'image/jpeg';
     }else{
       if(!mime && /\.(txt|md|csv|json|log)$/i.test(name)) mime = 'text/plain';
@@ -651,7 +659,7 @@ async function addFile(file){
       if(file.size > 14 * 1024 * 1024) throw new Error('fajl je prevelik (najviše 14 MB)');
       data = await fileToB64(file);
     }
-    atts.push({name, mime, data});
+    atts.push({name, mime, data, thumb});
     renderChips();
   }catch(e){ add('bot', 'Prilog: ' + e.message); }
 }
@@ -666,6 +674,7 @@ function renderChips(){
     const x = document.createElement('button');
     x.textContent = '×';
     x.onclick = () => { atts.splice(i, 1); renderChips(); };
+    if(a.thumb){ const im = document.createElement('img'); im.src = a.thumb; im.style.cssText = 'width:30px;height:30px;object-fit:cover;border-radius:8px'; d.appendChild(im); }
     d.appendChild(t);
     d.appendChild(x);
     c.appendChild(d);
@@ -786,6 +795,120 @@ document.addEventListener('visibilitychange', () => { if(!document.hidden) wakeC
 wakeCheck();
 if(wakeOn) wakeStart(false);
 
+let gmShown = false;
+function makeThumb(file){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 720 / Math.max(im.width, im.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(im.width * k);
+      c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL('image/jpeg', 0.72));
+    };
+    im.onerror = () => rej(new Error('slika se ne može otvoriti'));
+    im.src = url;
+  });
+}
+function openLb(src){ $('lbi').src = src; $('lb').classList.add('show'); }
+$('lb').onclick = () => $('lb').classList.remove('show');
+function attachView(bub, files){
+  const wrap = document.createElement('div');
+  wrap.className = 'uimgs';
+  files.forEach(f => {
+    if(f.thumb){
+      const im = document.createElement('img');
+      im.src = f.thumb;
+      im.onclick = () => openLb(f.data ? 'data:' + f.mime + ';base64,' + f.data : f.thumb);
+      wrap.appendChild(im);
+    }else{
+      const d = document.createElement('div');
+      d.className = 'ufile';
+      d.textContent = (f.mime && f.mime.indexOf('video/') === 0 ? '🎬 ' : '📄 ') + f.name;
+      wrap.appendChild(d);
+    }
+  });
+  bub.insertBefore(wrap, bub.firstChild);
+}
+function renderHist(){
+  history.forEach(m => {
+    const txt = m.parts[0].text.replace(/ \[prilog: [^\]]*\]$/, '');
+    const b = add(m.role === 'user' ? 'user' : 'bot', txt);
+    if(m.imgs && m.imgs.length) attachView(b, m.imgs.map(t => ({thumb: t, mime: 'image/jpeg', name: 'slika'})));
+  });
+}
+function dec(t){
+  return String(t || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+}
+function metaOf(html, names){
+  for(const n of names){
+    let m = html.match(new RegExp('<meta[^>]+(?:property|name)=["\']' + n + '["\'][^>]*?content=["\']([^"\']*)["\']', 'i'));
+    if(!m) m = html.match(new RegExp('<meta[^>]+content=["\']([^"\']*)["\'][^>]*?(?:property|name)=["\']' + n + '["\']', 'i'));
+    if(m && m[1]) return dec(m[1]).trim();
+  }
+  return '';
+}
+async function pageInfo(uri){
+  const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('t')), 8000));
+  const job = (async () => {
+    const r = await nat('CapacitorHttp', 'get', {url: uri, headers: {'User-Agent': 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36', 'Accept-Language': 'sr,en;q=0.8'}, responseType: 'text', connectTimeout: 6000, readTimeout: 6000});
+    const html = String(r.data || '').slice(0, 150000);
+    let img = metaOf(html, ['og:image', 'twitter:image']);
+    const fin = r.url || uri;
+    try{ if(img) img = new URL(img, fin).href; }catch(e){}
+    const tt = (html.match(/<title[^>]*>([^<]*)/i) || [])[1] || '';
+    return {title: metaOf(html, ['og:title', 'twitter:title']) || dec(tt).trim(), desc: metaOf(html, ['og:description', 'twitter:description', 'description']), img};
+  })();
+  return Promise.race([job, timeout]);
+}
+function srcLinks(meta, el){
+  const ch = (meta && meta.groundingChunks) || [];
+  const seen = {};
+  const list = ch.map(c => c.web).filter(w => w && w.uri && !seen[w.uri] && (seen[w.uri] = 1)).slice(0, 4);
+  if(!list.length) return;
+  const box = document.createElement('div');
+  box.className = 'cards';
+  el.appendChild(box);
+  list.forEach(w => {
+    const a = document.createElement('a');
+    a.className = 'card';
+    a.href = w.uri;
+    a.target = '_blank';
+    const im = document.createElement('img');
+    im.style.display = 'none';
+    const b = document.createElement('div');
+    b.className = 'cb';
+    const t = document.createElement('div');
+    t.className = 'ct';
+    t.textContent = w.title || w.uri;
+    const d = document.createElement('div');
+    d.className = 'cd';
+    const u = document.createElement('div');
+    u.className = 'cu';
+    u.textContent = w.title || '';
+    b.appendChild(t);
+    b.appendChild(d);
+    b.appendChild(u);
+    a.appendChild(im);
+    a.appendChild(b);
+    box.appendChild(a);
+    pageInfo(w.uri).then(i => {
+      if(i.title) t.textContent = i.title;
+      if(i.desc) d.textContent = i.desc;
+      if(i.img){
+        im.onload = () => { im.style.display = 'block'; };
+        im.onerror = () => { im.remove(); };
+        im.referrerPolicy = 'no-referrer';
+        im.src = i.img;
+      }
+    }).catch(() => {});
+  });
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
 $('plus').innerHTML = I.plus;
 $('vplus').innerHTML = I.plus;
 $('vx').innerHTML = I.x;
@@ -796,7 +919,7 @@ $('gear').innerHTML = I.gear;
 $('vud').innerHTML = I.ud;
 $('vname').textContent = VOICES[vi];
 syncAct();
-history.forEach(m => add(m.role === 'user' ? 'user' : 'bot', m.parts[0].text));
+renderHist();
 if(!key) $('setup').classList.add('show');
 </script>
 </body></html>
