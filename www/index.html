@@ -922,4 +922,435 @@ syncAct();
 renderHist();
 if(!key) $('setup').classList.add('show');
 </script>
+<script id="kod">
+(function(){
+if(window.__kodLoaded) return;
+window.__kodLoaded = true;
+var BT = String.fromCharCode(96);
+var F = BT + BT + BT;
+function $q(id){ return document.getElementById(id); }
+
+var CSS = [
+'.m.md{white-space:normal;max-width:100%;min-width:0}',
+'.m.md p{margin:0 0 10px}',
+'.m.md p:last-child{margin-bottom:0}',
+'.m.md ul,.m.md ol{margin:6px 0 10px;padding-left:22px}',
+'.m.md li{margin:3px 0}',
+'.mh{font-weight:700;color:var(--g,#d4af37);margin:12px 0 6px;font-size:1.05em}',
+'.ic{font-family:ui-monospace,Menlo,monospace;font-size:.82em;background:#1a1500;border:1px solid #3a2f0c;border-radius:6px;padding:1px 5px;color:var(--gl,#f5d76e)}',
+'.code{border:1px solid var(--g,#d4af37);border-radius:14px;margin:10px 0;overflow:hidden;background:#050505;font-family:system-ui,sans-serif;max-width:100%;min-width:0}',
+'.ch{display:flex;justify-content:space-between;align-items:center;padding:6px 8px 6px 12px;border-bottom:1px solid #3a2f0c;font-size:13px;color:var(--g,#d4af37)}',
+'.cbtn button{background:none;border:1px solid var(--g,#d4af37);color:var(--g,#d4af37);border-radius:12px;padding:5px 10px;font-size:13px;margin-left:6px}',
+'.cbtn button:disabled{opacity:.5}',
+'.code pre{margin:0;padding:12px;overflow-x:auto;font-size:13.5px;line-height:1.5;color:#f1e6c8;font-family:ui-monospace,Menlo,monospace;white-space:pre}',
+'.cout{border-top:1px solid #3a2f0c;padding:10px 12px;font-family:ui-monospace,Menlo,monospace;font-size:13px;white-space:pre-wrap;color:#cfe8cf;max-height:340px;overflow:auto}',
+'.cout.err{color:#ff8a8a}',
+'.cout iframe{width:100%;height:340px;border:0;background:#fff;border-radius:8px}',
+'.md table{border-collapse:collapse;margin:8px 0;font-size:.85em;display:block;overflow-x:auto}',
+'.md td,.md th{border:1px solid #3a2f0c;padding:6px 10px}',
+'.md th{color:var(--g,#d4af37)}',
+'.md hr{border:0;border-top:1px solid #3a2f0c;margin:12px 0}',
+'#tmenu{position:fixed;inset:0;background:#000c;display:none;align-items:flex-end;justify-content:center;z-index:30}',
+'#tmenu.show{display:flex}',
+'#tx{background:none;border:0;color:var(--g,#d4af37);font-size:22px;padding:6px}'
+].join('\n');
+var st = document.createElement('style');
+st.id = 'kodcss';
+st.textContent = CSS;
+document.head.appendChild(st);
+
+function inl(parent, text){
+  var re = /(\x60[^\x60]+\x60)|(\*\*[^*]+\*\*)|(\*[^*\n]+\*)|(\[([^\]]+)\]\((https?:\/\/[^)\s]+)\))/g;
+  var i = 0, m;
+  while((m = re.exec(text))){
+    if(m.index > i) parent.appendChild(document.createTextNode(text.slice(i, m.index)));
+    if(m[1]){ var c = document.createElement('code'); c.className = 'ic'; c.textContent = m[1].slice(1, -1); parent.appendChild(c); }
+    else if(m[2]){ var b = document.createElement('b'); b.textContent = m[2].slice(2, -2); parent.appendChild(b); }
+    else if(m[3]){ var e = document.createElement('i'); e.textContent = m[3].slice(1, -1); parent.appendChild(e); }
+    else { var a = document.createElement('a'); a.href = m[6]; a.target = '_blank'; a.textContent = m[5]; a.style.color = 'var(--g,#d4af37)'; parent.appendChild(a); }
+    i = m.index + m[0].length;
+  }
+  if(i < text.length) parent.appendChild(document.createTextNode(text.slice(i)));
+}
+
+function copyText(t){
+  var fb = function(){
+    var a = document.createElement('textarea');
+    a.value = t;
+    a.style.cssText = 'position:fixed;opacity:0;left:0;top:0';
+    document.body.appendChild(a);
+    a.focus();
+    a.select();
+    try{ document.execCommand('copy'); }catch(e){}
+    a.remove();
+  };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(t).catch(fb);
+  }else{
+    fb();
+  }
+}
+
+var RUN = {html: 'html', htm: 'html', js: 'js', javascript: 'js', py: 'py', python: 'py', cpp: 'cpp', 'c++': 'cpp', cc: 'cpp', cxx: 'cpp'};
+
+function codeBlock(lang, code){
+  var w = document.createElement('div');
+  w.className = 'code';
+  var h = document.createElement('div');
+  h.className = 'ch';
+  var l = document.createElement('span');
+  l.textContent = lang || 'kod';
+  var bt = document.createElement('span');
+  bt.className = 'cbtn';
+  var cp = document.createElement('button');
+  cp.textContent = 'Kopiraj';
+  cp.onclick = function(){
+    copyText(code);
+    cp.textContent = 'Kopirano ✓';
+    setTimeout(function(){ cp.textContent = 'Kopiraj'; }, 1500);
+  };
+  bt.appendChild(cp);
+  var pre = document.createElement('pre');
+  var c = document.createElement('code');
+  c.textContent = code;
+  pre.appendChild(c);
+  var out = document.createElement('div');
+  out.className = 'cout';
+  out.style.display = 'none';
+  var kind = RUN[lang];
+  if(kind){
+    var rb = document.createElement('button');
+    rb.textContent = '▶ Pokreni';
+    rb.onclick = function(){ runCode(kind, code, out, rb); };
+    bt.appendChild(rb);
+  }
+  h.appendChild(l);
+  h.appendChild(bt);
+  w.appendChild(h);
+  w.appendChild(pre);
+  w.appendChild(out);
+  return w;
+}
+
+function tableOf(rows){
+  var t = document.createElement('table');
+  var first = true;
+  rows.forEach(function(r){
+    var cells = r.split('|').map(function(x){ return x.trim(); });
+    if(cells[0] === '') cells.shift();
+    if(cells.length && cells[cells.length - 1] === '') cells.pop();
+    if(cells.length && cells.every(function(x){ return /^:?-{2,}:?$/.test(x); })) return;
+    var tr = document.createElement('tr');
+    cells.forEach(function(x){
+      var td = document.createElement(first ? 'th' : 'td');
+      inl(td, x);
+      tr.appendChild(td);
+    });
+    t.appendChild(tr);
+    first = false;
+  });
+  return t;
+}
+
+function renderMd(el){
+  if(!el || el.dataset.md === '1') return;
+  var cards = null;
+  for(var k = 0; k < el.children.length; k++){ if(el.children[k].className === 'cards'){ cards = el.children[k]; break; } }
+  if(cards) cards.remove();
+  var raw = el.textContent;
+  if(!raw.trim() || raw === '...'){ if(cards) el.appendChild(cards); return; }
+  if(!/[*#\x60|]|^\s*([-•]|\d+[.)])\s/m.test(raw)){ el.dataset.md = '1'; if(cards) el.appendChild(cards); return; }
+  var frag = document.createDocumentFragment();
+  var lines = raw.split('\n');
+  var i = 0, para = [], list = null, ltype = '';
+  function flushP(){
+    if(!para.length) return;
+    var p = document.createElement('p');
+    para.forEach(function(t, n){ if(n) p.appendChild(document.createElement('br')); inl(p, t); });
+    frag.appendChild(p);
+    para = [];
+  }
+  function flushL(){ if(list){ frag.appendChild(list); list = null; } }
+  while(i < lines.length){
+    var t = lines[i].trim();
+    var m;
+    if(t.indexOf(F) === 0){
+      flushP(); flushL();
+      var lang = t.slice(3).trim().toLowerCase().split(/\s+/)[0] || '';
+      var buf = [];
+      i++;
+      while(i < lines.length && lines[i].trim().indexOf(F) !== 0){ buf.push(lines[i]); i++; }
+      i++;
+      frag.appendChild(codeBlock(lang, buf.join('\n').replace(/\s+$/, '')));
+      continue;
+    }
+    if(!t){ flushP(); flushL(); i++; continue; }
+    if((m = t.match(/^(#{1,4})\s+(.*)$/))){
+      flushP(); flushL();
+      var hh = document.createElement('div');
+      hh.className = 'mh';
+      inl(hh, m[2]);
+      frag.appendChild(hh);
+      i++;
+      continue;
+    }
+    if(/^(-{3,}|\*{3,})$/.test(t)){ flushP(); flushL(); frag.appendChild(document.createElement('hr')); i++; continue; }
+    if(t.charAt(0) === '|'){
+      flushP(); flushL();
+      var rows = [];
+      while(i < lines.length && lines[i].trim().charAt(0) === '|'){ rows.push(lines[i].trim()); i++; }
+      frag.appendChild(tableOf(rows));
+      continue;
+    }
+    if((m = t.match(/^([-*•])\s+(.*)$/))){
+      if(!list || ltype !== 'u'){ flushP(); flushL(); list = document.createElement('ul'); ltype = 'u'; }
+      var li = document.createElement('li');
+      inl(li, m[2]);
+      list.appendChild(li);
+      i++;
+      continue;
+    }
+    if((m = t.match(/^(\d+)[.)]\s+(.*)$/))){
+      if(!list || ltype !== 'o'){ flushP(); flushL(); list = document.createElement('ol'); ltype = 'o'; }
+      var li2 = document.createElement('li');
+      inl(li2, m[2]);
+      list.appendChild(li2);
+      i++;
+      continue;
+    }
+    flushL();
+    para.push(t);
+    i++;
+  }
+  flushP(); flushL();
+  el.textContent = '';
+  el.classList.add('md');
+  el.appendChild(frag);
+  if(cards) el.appendChild(cards);
+  el.dataset.md = '1';
+}
+window.renderMd = renderMd;
+
+function natx(name, method, args){
+  var C = window.Capacitor;
+  if(C && C.Plugins && C.Plugins[name]) return C.Plugins[name][method](args || {});
+  if(C && C.nativePromise) return C.nativePromise(name, method, args || {});
+  return Promise.reject(new Error('nije dostupno'));
+}
+
+function runCode(kind, code, out, rb){
+  out.style.display = 'block';
+  out.className = 'cout';
+  out.textContent = '';
+  var old = rb.textContent;
+  rb.disabled = true;
+  rb.textContent = '⏳';
+  var p;
+  try{
+    if(kind === 'html') p = Promise.resolve(runHtml(code, out));
+    else if(kind === 'js') p = runJs(code, out);
+    else if(kind === 'py') p = runPy(code, out);
+    else p = runCpp(code, out);
+  }catch(e){ p = Promise.reject(e); }
+  p.catch(function(e){
+    out.classList.add('err');
+    out.textContent = 'Greška: ' + (e && e.message ? e.message : e);
+  }).then(function(){
+    rb.disabled = false;
+    rb.textContent = old;
+  });
+}
+
+function runHtml(code, out){
+  var f = document.createElement('iframe');
+  f.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals');
+  f.srcdoc = code;
+  out.appendChild(f);
+}
+
+var jid = 0, jh = {};
+window.addEventListener('message', function(e){
+  var d = e.data;
+  if(d && d.__jv && jh[d.__jv]) jh[d.__jv](d);
+});
+function jsPrelude(id){
+  return 'var S=function(t,a){var m=[].slice.call(a).map(function(x){try{return typeof x==="object"?JSON.stringify(x):String(x)}catch(e){return String(x)}}).join(" ");parent.postMessage({__jv:"' + id + '",t:t,m:m},"*")};' +
+    'console.log=function(){S("o",arguments)};console.info=console.log;console.warn=console.log;console.error=function(){S("e",arguments)};' +
+    'window.alert=function(){S("o",arguments)};window.prompt=function(){return null};window.confirm=function(){return false};' +
+    'window.onerror=function(m,s,l){S("e",[m+" (red "+l+")"]);return true};' +
+    'window.addEventListener("unhandledrejection",function(e){S("e",[String(e.reason)])});';
+}
+function runJs(code, out){
+  return new Promise(function(res){
+    var id = 'j' + (++jid);
+    var lines = [];
+    var f = document.createElement('iframe');
+    f.style.display = 'none';
+    f.setAttribute('sandbox', 'allow-scripts');
+    jh[id] = function(d){
+      if(d.t === 'e') out.classList.add('err');
+      lines.push(d.m);
+      out.textContent = lines.join('\n');
+    };
+    var O = '<' + 'script>', C = '<' + '/script>';
+    f.srcdoc = O + jsPrelude(id) + C + O + code.replace(/<\/script/gi, '<\\/script') + '\n' + C;
+    document.body.appendChild(f);
+    setTimeout(function(){
+      if(!lines.length) out.textContent = '(nema izlaza)';
+      res();
+    }, 1200);
+    setTimeout(function(){ delete jh[id]; f.remove(); }, 15000);
+  });
+}
+
+var pyP = null;
+function loadPy(){
+  if(pyP) return pyP;
+  pyP = new Promise(function(res, rej){
+    var s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js';
+    s.onload = function(){
+      loadPyodide().then(res, rej);
+    };
+    s.onerror = function(){ rej(new Error('ne mogu da preuzmem Python (provjeri internet)')); };
+    document.head.appendChild(s);
+  });
+  pyP.catch(function(){ pyP = null; });
+  return pyP;
+}
+function runPy(code, out){
+  out.textContent = 'Učitavam Python (prvi put oko 10 MB, pričekaj)...';
+  return loadPy().then(function(py){
+    var buf = '';
+    py.setStdout({batched: function(s){ buf += s + '\n'; }});
+    py.setStderr({batched: function(s){ buf += s + '\n'; }});
+    return py.runPythonAsync(code).then(function(){
+      out.textContent = buf || '(nema izlaza)';
+    }, function(e){
+      out.classList.add('err');
+      out.textContent = buf + String(e && e.message ? e.message : e);
+    });
+  });
+}
+
+function runCpp(code, out){
+  out.textContent = 'Kompajliram na serveru (treba internet)...';
+  var body = {code: code, compiler: 'gcc-head', options: '', 'compiler-option-raw': '-std=c++20', save: false};
+  var show = function(j){
+    var msg = (j.compiler_message || '') + (j.program_message || '');
+    if(j.status && j.status !== '0') out.classList.add('err');
+    out.textContent = (msg || '(nema izlaza)') + (j.status && j.status !== '0' ? '\n(izlazni kod ' + j.status + ')' : '');
+  };
+  return natx('CapacitorHttp', 'post', {url: 'https://wandbox.org/api/compile.json', headers: {'Content-Type': 'application/json'}, data: body, connectTimeout: 15000, readTimeout: 45000}).then(function(r){
+    var j = typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+    show(j);
+  }).catch(function(){
+    return fetch('https://wandbox.org/api/compile.json', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}).then(function(r){ return r.json(); }).then(show);
+  });
+}
+
+var CODEHINT = ' Kad pišeš programski kod, uvijek ga stavi u markdown blok sa oznakom jezika (html, javascript, python ili cpp), tako da korisnik može da ga kopira i pokrene dugmetom u aplikaciji. U glasovnom razgovoru ne čitaj kod naglas slovo po slovo, nego kratko objasni šta radi.';
+function tutorText(){
+  var l = localStorage.getItem('tutor');
+  if(!l) return '';
+  return ' REŽIM UČITELJA: ti si strpljiv učitelj programiranja i učiš korisnika jeziku ' + l + '. On je potpuni početnik i koristi samo telefon. Radi korak po korak: jedna mala lekcija po poruci (najviše oko 120 riječi), jedan kratak primjer koda u bloku, pa jedan mali zadatak da on sam napiše ili izmijeni kod. Postavi samo jedno pitanje ili zadatak odjednom, pa sačekaj njegov odgovor. Provjeri njegov odgovor, pohvali ili jednostavno objasni grešku, pa pređi na sljedeći korak. Bez žargona, na srpskom jeziku. Pamti dokle ste stigli i nastavi odatle.';
+}
+if(typeof factsText === 'function'){
+  var _ft = factsText;
+  factsText = function(){ return _ft() + CODEHINT + tutorText(); };
+}
+if(typeof srcLinks === 'function'){
+  var _sl = srcLinks;
+  srcLinks = function(meta, el){
+    try{ renderMd(el); }catch(e){}
+    return _sl(meta, el);
+  };
+}
+if(typeof runTask === 'function'){
+  var _rt = runTask;
+  runTask = function(t){
+    return Promise.resolve(_rt(t)).then(function(){
+      var b = document.querySelectorAll('#log .m.bot');
+      try{ renderMd(b[b.length - 1]); }catch(e){}
+    });
+  };
+}
+
+function updTutor(){
+  var l = localStorage.getItem('tutor');
+  var s = $q('mtutort');
+  if(s) s.textContent = l ? 'Učitelj programiranja: ' + l + ' (uključen)' : 'Učitelj programiranja (HTML, JS, Python, C++)';
+}
+function setTutor(l){
+  if(l) localStorage.setItem('tutor', l); else localStorage.removeItem('tutor');
+  updTutor();
+  $q('tmenu').classList.remove('show');
+  if(l && !document.body.classList.contains('voice')){
+    $q('inp').value = 'Počni me učiti ' + l + ' od nule.';
+    if(typeof syncAct === 'function') syncAct();
+    if(typeof sendText === 'function') sendText();
+  }
+}
+function tutorUI(){
+  var sh = document.querySelector('#menu .sheet2');
+  if(!sh || $q('mtutor')) return;
+  var row = document.createElement('button');
+  row.className = 'row';
+  row.id = 'mtutor';
+  var ic = document.createElement('i');
+  try{ ic.innerHTML = I.task; }catch(e){}
+  var sp = document.createElement('span');
+  sp.id = 'mtutort';
+  row.appendChild(ic);
+  row.appendChild(sp);
+  var before = $q('mclr');
+  if(before) sh.insertBefore(row, before); else sh.appendChild(row);
+  var ov = document.createElement('div');
+  ov.id = 'tmenu';
+  var box = document.createElement('div');
+  box.className = 'sheet2';
+  var top = document.createElement('div');
+  top.className = 'sh-top';
+  var x = document.createElement('button');
+  x.id = 'tx';
+  x.textContent = '✕';
+  var ti = document.createElement('b');
+  ti.textContent = 'Učitelj programiranja';
+  var sp2 = document.createElement('span');
+  sp2.style.width = '36px';
+  top.appendChild(x);
+  top.appendChild(ti);
+  top.appendChild(sp2);
+  box.appendChild(top);
+  ['HTML', 'JavaScript', 'Python', 'C++'].forEach(function(l){
+    var b = document.createElement('button');
+    b.className = 'row';
+    var s = document.createElement('span');
+    s.textContent = 'Uči me: ' + l;
+    b.appendChild(s);
+    b.onclick = function(){ setTutor(l); };
+    box.appendChild(b);
+  });
+  var off = document.createElement('button');
+  off.className = 'row';
+  var so = document.createElement('span');
+  so.textContent = 'Isključi učitelja';
+  off.appendChild(so);
+  off.onclick = function(){ setTutor(''); };
+  box.appendChild(off);
+  ov.appendChild(box);
+  document.body.appendChild(ov);
+  x.onclick = function(){ ov.classList.remove('show'); };
+  ov.onclick = function(e){ if(e.target === ov) ov.classList.remove('show'); };
+  row.onclick = function(){
+    if(typeof closeMenu === 'function') closeMenu(); else $q('menu').classList.remove('show');
+    ov.classList.add('show');
+  };
+  updTutor();
+}
+tutorUI();
+document.querySelectorAll('#log .m.bot').forEach(function(b){ try{ renderMd(b); }catch(e){} });
+})();
+
+</script>
 </body></html>
