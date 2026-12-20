@@ -1353,4 +1353,32 @@ document.querySelectorAll('#log .m.bot').forEach(function(b){ try{ renderMd(b); 
 })();
 
 </script>
+<script id="vrijeme">
+(function(){
+  if(window.__vrijemeLoaded) return;
+  window.__vrijemeLoaded = true;
+  function pad(n){ return (n < 10 ? '0' : '') + n; }
+  function nowText(){
+    var d = new Date();
+    var tz = 'UTC';
+    try{ tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; }catch(e){}
+    var off = -d.getTimezoneOffset();
+    var offs = 'UTC' + (off < 0 ? '-' : '+') + pad(Math.floor(Math.abs(off) / 60)) + ':' + pad(Math.abs(off) % 60);
+    var opts = {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz};
+    var s = '';
+    var locs = ['sr-Latn-RS', 'sr-Latn', 'hr-HR', 'en-GB'];
+    for(var i = 0; i < locs.length && !s; i++){
+      try{ s = new Intl.DateTimeFormat(locs[i], opts).format(d); }catch(e){}
+    }
+    if(!s) s = d.toString();
+    return ' TRENUTNO VRIJEME (sa telefona korisnika): ' + s + ', vremenska zona ' + tz + ' (' + offs + '), godina ' + d.getFullYear() + '. Koristi ovo kad korisnik pita za datum, dan, vrijeme ili godinu i pri računanju rokova. Za sve što je novije od tvog znanja koristi pretragu interneta.';
+  }
+  window.nowText = nowText;
+  if(typeof factsText === 'function'){
+    var _f = factsText;
+    factsText = function(){ return _f() + nowText(); };
+  }
+})();
+
+</script>
 </body></html>
