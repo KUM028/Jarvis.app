@@ -305,6 +305,10 @@ jobs:
         run: |
           sed -i 's|</application>|    <service android:name=".WakeService" android:exported="false" android:foregroundServiceType="microphone" />\n    </application>|' android/app/src/main/AndroidManifest.xml
           sed -i "s|^dependencies {|dependencies {\n    implementation 'com.alphacephei:vosk-android:0.3.47'\n    implementation 'net.java.dev.jna:jna:5.13.0@aar'|" android/app/build.gradle
+      - name: Ikonica
+        run: |
+          pip install pillow
+          python3 geticon.py
       - run: npx cap sync android
       - name: Kljuc
         env:
