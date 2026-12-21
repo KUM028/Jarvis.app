@@ -1402,4 +1402,214 @@ document.querySelectorAll('#log .m.bot').forEach(function(b){ try{ renderMd(b); 
 })();
 
 </script>
+<script id="pretraga">
+(function(){
+  if(window.__pretragaLoaded) return;
+  window.__pretragaLoaded = true;
+  function $p(id){ return document.getElementById(id); }
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  var UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36';
+
+  function natp(name, method, args){
+    var C = window.Capacitor;
+    if(C && C.Plugins && C.Plugins[name]) return C.Plugins[name][method](args || {});
+    if(C && C.nativePromise) return C.nativePromise(name, method, args || {});
+    return Promise.reject(new Error('nije dostupno'));
+  }
+
+  function parseDdg(html){
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    var res = [];
+    doc.querySelectorAll('.result').forEach(function(r){
+      if(r.classList.contains('result--ad')) return;
+      var a = r.querySelector('a.result__a');
+      if(!a) return;
+      var href = a.getAttribute('href') || '';
+      var m = href.match(/[?&]uddg=([^&]+)/);
+      var url = m ? decodeURIComponent(m[1]) : href;
+      if(url.indexOf('//') === 0) url = 'https:' + url;
+      if(!/^https?:/.test(url)) return;
+      var sn = r.querySelector('.result__snippet');
+      res.push({uri: url, title: a.textContent.trim(), snippet: sn ? sn.textContent.trim() : ''});
+    });
+    return res.slice(0, 8);
+  }
+  function ddg(q){
+    var url = 'https://html.duckduckgo.com/html/?q=' + encodeURIComponent(q);
+    return natp('CapacitorHttp', 'get', {url: url, headers: {'User-Agent': UA, 'Accept-Language': 'sr,en;q=0.8'}, responseType: 'text', connectTimeout: 8000, readTimeout: 8000}).then(function(r){
+      return parseDdg(String(r.data || ''));
+    }).catch(function(){ return []; });
+  }
+  window.__parseDdg = parseDdg;
+
+  function addLinks(list, meta, max){
+    var ch = (meta && meta.groundingChunks) || [];
+    ch.forEach(function(c){
+      var w = c.web;
+      if(!w || !w.uri) return;
+      if(list.some(function(x){ return x.uri === w.uri; })) return;
+      var same = list.filter(function(x){ return x.title && x.title === w.title; }).length;
+      if(same >= 2) return;
+      if(list.length < max) list.push({uri: w.uri, title: w.title || w.uri});
+    });
+  }
+
+  function cardsInto(list, el){
+    if(!list.length) return;
+    var old = el.querySelector('.cards');
+    if(old) old.remove();
+    var box = document.createElement('div');
+    box.className = 'cards';
+    el.appendChild(box);
+    list.forEach(function(w){
+      var a = document.createElement('a');
+      a.className = 'card';
+      a.href = w.uri;
+      a.target = '_blank';
+      var im = document.createElement('img');
+      im.style.display = 'none';
+      var b = document.createElement('div');
+      b.className = 'cb';
+      var t = document.createElement('div');
+      t.className = 'ct';
+      t.textContent = w.title || w.uri;
+      var d = document.createElement('div');
+      d.className = 'cd';
+      if(w.snippet) d.textContent = w.snippet;
+      var u = document.createElement('div');
+      u.className = 'cu';
+      u.textContent = w.title || '';
+      b.appendChild(t);
+      b.appendChild(d);
+      b.appendChild(u);
+      a.appendChild(im);
+      a.appendChild(b);
+      box.appendChild(a);
+      if(typeof pageInfo === 'function'){
+        pageInfo(w.uri).then(function(i){
+          if(i.title) t.textContent = i.title;
+          if(i.desc) d.textContent = i.desc;
+          if(i.img){
+            im.onload = function(){ im.style.display = 'block'; };
+            im.onerror = function(){ im.remove(); };
+            im.referrerPolicy = 'no-referrer';
+            im.src = i.img;
+          }
+        }).catch(function(){});
+      }
+    });
+    var lg = document.getElementById('log');
+    if(lg) lg.scrollTop = lg.scrollHeight;
+  }
+  window.__cardsInto = cardsInto;
+
+  if(typeof srcLinks === 'function'){
+    srcLinks = function(meta, el){
+      try{ if(window.renderMd) renderMd(el); }catch(e){}
+      var list = [];
+      addLinks(list, meta, 8);
+      cardsInto(list, el);
+    };
+  }
+
+  async function deepSearch(text){
+    var prog = add('bot', 'Razmišljam šta sve treba tražiti...');
+    try{
+      var pl = await gen([{role: 'user', parts: [{text: 'Korisnik traži: ' + text + '\n\nRazbij zahtjev na najviše 5 posebnih upita za pretragu interneta, tako da svaka stvar koju je tražio ima svoj upit. Upiti su kratki i konkretni (na srpskom ili engleskom, šta daje bolje rezultate). Vrati JSON {"queries":["..."]}.'}]}], {json: true, models: MODELS_Q, system: 'Ti pravis upite za pretragu. Odgovaras samo JSON-om.'});
+      var qs = [];
+      try{ qs = JSON.parse(pl.text.slice(pl.text.indexOf('{'), pl.text.lastIndexOf('}') + 1)).queries || []; }catch(e){}
+      qs = qs.map(String).filter(Boolean).slice(0, 5);
+      if(!qs.length) qs = [text];
+      prog.textContent = 'Tražim po internetu:\n' + qs.map(function(q, i){ return (i + 1) + '. ' + q; }).join('\n');
+      var found = new Array(qs.length);
+      var links = [];
+      var limited = false;
+      await Promise.all(qs.map(async function(q, i){
+        await sleep(i * 700);
+        var snip = '';
+        var txt = '';
+        try{
+          var r = await gen([{role: 'user', parts: [{text: 'Pretraži internet: ' + q + '\nVrati kratke nalaze (najviše 120 riječi) sa konkretnim činjenicama, cijenama i nazivima.'}]}], {tools: SEARCH, models: MODELS_T});
+          txt = r.text || '';
+          if(r.nosearch){
+            limited = true;
+            var dd = await ddg(q);
+            dd.forEach(function(x){
+              if(!links.some(function(y){ return y.uri === x.uri; }) && links.length < 12) links.push(x);
+            });
+            snip = dd.map(function(x){ return '- ' + x.title + ' (' + x.uri + '): ' + x.snippet; }).join('\n');
+          }else{
+            addLinks(links, r.meta, 12);
+          }
+        }catch(e){ txt = 'pretraga nije uspjela: ' + e.message; }
+        found[i] = 'UPIT ' + (i + 1) + ': ' + q + '\n' + txt + (snip ? '\nREZULTATI PRETRAGE:\n' + snip : '');
+      }));
+      var fin = add('bot', 'Sastavljam odgovor...');
+      var f = await gen([{role: 'user', parts: [{text: 'Korisnik je tražio: ' + text + '\n\nNalazi po upitima:\n' + found.filter(Boolean).join('\n\n').slice(-14000) + '\n\nNapiši odgovor na srpskom jeziku, latinicom, jasno i strukturisano po stvarima koje je korisnik tražio. Za svaku navedi najbolje opcije sa konkretnim podacima (cijene, nazivi) gdje ih ima. Ne izmišljaj ništa što nije u nalazima. Reci da su linkovi ispod odgovora.' + (limited ? ' Napomena: pretraga je bila djelimično ograničena, pa to kratko spomeni.' : '')}]}], {models: MODELS_T});
+      prog.remove();
+      fin.textContent = (f.text || '(prazan odgovor)');
+      try{ renderMd(fin); }catch(e){}
+      cardsInto(links, fin);
+      history.push({role: 'user', parts: [{text: text}]}, {role: 'model', parts: [{text: fin.textContent + (links.length ? ' [' + links.length + ' linkova]' : '')}]});
+      if(typeof save === 'function') save();
+    }catch(e){
+      prog.textContent = 'Greška: ' + e.message;
+    }
+  }
+  window.deepSearch = deepSearch;
+
+  var deepNext = false;
+  function looksSearch(t){
+    if(/https?:\/\//i.test(t)) return false;
+    if(/^\s*(pretra[zž]i|tra[zž]i|na[dđ]i|nadji|prona[dđ]i|pronadji|google|search|find)\b/i.test(t)) return true;
+    return /\blink(ov[ai]|a|e|u)?\b/i.test(t);
+  }
+  if(typeof sendText === 'function'){
+    var _st = sendText;
+    sendText = async function(){
+      var inp = $p('inp');
+      var text = inp ? inp.value.trim() : '';
+      var hasAtt = (typeof atts !== 'undefined') && atts.length > 0;
+      var tm = (typeof taskMode !== 'undefined') && taskMode;
+      var useDeep = typeof webOn !== 'undefined' && webOn && key && text && !hasAtt && !tm && (deepNext || looksSearch(text));
+      if(!useDeep) return _st();
+      deepNext = false;
+      var tg = $p('mdeept');
+      if(tg) tg.textContent = 'Duboka pretraga (traži sve što pitaš)';
+      inp.placeholder = (typeof PH !== 'undefined') ? PH : '';
+      inp.value = '';
+      if(typeof syncAct === 'function') syncAct();
+      add('user', text);
+      await deepSearch(text);
+    };
+  }
+
+  function deepUI(){
+    var sh = document.querySelector('#menu .sheet2');
+    if(!sh || $p('mdeep')) return;
+    var row = document.createElement('button');
+    row.className = 'row';
+    row.id = 'mdeep';
+    var ic = document.createElement('i');
+    try{ ic.innerHTML = I.web; }catch(e){}
+    var sp = document.createElement('span');
+    sp.id = 'mdeept';
+    sp.textContent = 'Duboka pretraga (traži sve što pitaš)';
+    row.appendChild(ic);
+    row.appendChild(sp);
+    var before = $p('mclr');
+    if(before) sh.insertBefore(row, before); else sh.appendChild(row);
+    row.onclick = function(){
+      deepNext = !deepNext;
+      sp.textContent = deepNext ? 'Duboka pretraga: UKLJUČENA za sljedeću poruku' : 'Duboka pretraga (traži sve što pitaš)';
+      if(typeof closeMenu === 'function') closeMenu(); else $p('menu').classList.remove('show');
+      var i2 = $p('inp');
+      if(deepNext && i2){ i2.placeholder = 'Šta da tražim po internetu?'; i2.focus(); }
+    };
+  }
+  deepUI();
+  window.__looksSearch = looksSearch;
+})();
+
+</script>
 </body></html>
