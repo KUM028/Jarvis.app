@@ -1612,4 +1612,340 @@ document.querySelectorAll('#log .m.bot').forEach(function(b){ try{ renderMd(b); 
 })();
 
 </script>
+<script id="ucenje">
+(function(){
+  if(window.__ucenjeLoaded) return;
+  window.__ucenjeLoaded = true;
+  var LS = window.localStorage;
+  function $k(id){ return document.getElementById(id); }
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  function jget(k, d){ try{ var v = JSON.parse(LS.getItem(k)); return v == null ? d : v; }catch(e){ return d; } }
+  var topics = jget('ktopics', []);
+  var know = jget('know', []);
+  var autoOn = LS.getItem('kauto') !== '0';
+  var lastRun = parseInt(LS.getItem('klast') || '0') || 0;
+  var busy = false;
+  var HOURS = 12;
+  var kcss = '.ktop{border:1px solid #3a2f0c;border-radius:14px;padding:10px 12px;margin:8px 0;color:#f1e6c8}.kh{display:flex;gap:8px;align-items:center}.kh b{color:var(--g,#d4af37);flex:1;font-weight:600}.kh small{opacity:.6;font-size:12px}.kh button{background:none;border:0;color:var(--g,#d4af37);font-size:22px;padding:0 4px}.ktop ul{margin:8px 0 0;padding-left:18px;font-size:14px;line-height:1.4;color:#d9ceae}.kadd{display:flex;gap:8px;margin:4px 0}.kadd input{flex:1;min-width:0;padding:12px 14px;border-radius:14px;border:1px solid var(--gd,#8a6d1a);background:#000;color:#f1e6c8;font-size:16px}.kadd button{border-radius:14px;border:0;background:linear-gradient(135deg,var(--gl,#f5d76e),var(--g,#d4af37) 55%,var(--gd,#8a6d1a));color:#000;font-weight:600;padding:0 14px}#kmenu{position:fixed;inset:0;background:#000c;display:none;align-items:flex-end;justify-content:center;z-index:31}#kmenu.show{display:flex}#kx{background:none;border:0;color:var(--g,#d4af37);font-size:22px;padding:6px}';
+  var kst = document.createElement('style');
+  kst.id = 'ucenjecss';
+  kst.textContent = kcss;
+  document.head.appendChild(kst);
+  function saveK(){
+    try{
+      LS.setItem('ktopics', JSON.stringify(topics));
+      LS.setItem('know', JSON.stringify(know.slice(-80)));
+    }catch(e){}
+  }
+  function canLearn(){ return !(typeof memOn !== 'undefined' && !memOn); }
+  function dstr(at){
+    var d = new Date(at);
+    return d.getDate() + '.' + (d.getMonth() + 1) + '.' + d.getFullYear() + '.';
+  }
+  function linkList(meta, max){
+    var out = [];
+    var ch = (meta && meta.groundingChunks) || [];
+    ch.forEach(function(c){
+      var w = c.web;
+      if(w && w.uri && out.length < max && !out.some(function(x){ return x.uri === w.uri; })) out.push({uri: w.uri, title: w.title || w.uri});
+    });
+    return out;
+  }
+
+  async function learnTopic(topic){
+    var r = await gen([{role: 'user', parts: [{text: 'Istraži na internetu temu: ' + topic + '. Nađi najvažnije, najnovije i provjerene činjenice. Vrati samo listu od najviše 6 kratkih činjenica, svaka u novom redu i počinje sa "- ". Svaka činjenica je najviše 25 riječi, sa konkretnim podacima i datumima gdje ih ima. Bez uvoda i zaključka.'}]}], {tools: SEARCH, models: MODELS_T});
+    if(r.nosearch) return {ok: false, why: 'kvota pretrage je potrošena'};
+    var notes = (r.text || '').split('\n').map(function(s){ return s.trim(); }).filter(function(s){ return /^[-•*]\s+/.test(s); }).map(function(s){ return s.replace(/^[-•*]\s+/, ''); }).filter(function(s){ return s.length > 8; }).slice(0, 6);
+    if(!notes.length) return {ok: false, why: 'nisam našao jasne činjenice'};
+    var links = linkList(r.meta, 3);
+    var at = Date.now();
+    know = know.filter(function(n){ return n.topic !== topic; });
+    notes.forEach(function(n){ know.push({topic: topic, text: n, at: at, links: links}); });
+    var tp = topics.filter(function(x){ return x.t === topic; })[0];
+    if(tp) tp.at = at;
+    saveK();
+    return {ok: true, notes: notes, links: links};
+  }
+
+  async function suggestTopics(){
+    if(topics.length >= 10) return;
+    var ctx = '';
+    try{ if(typeof facts !== 'undefined' && facts.length) ctx += 'Činjenice o korisniku:\n' + facts.join('\n') + '\n\n'; }catch(e){}
+    try{ ctx += 'Zadnji razgovor:\n' + history.slice(-8).map(function(m){ return (m.role === 'user' ? 'Korisnik: ' : 'Jarvis: ') + m.parts[0].text; }).join('\n'); }catch(e){}
+    if(ctx.length < 40) return;
+    var r = await gen([{role: 'user', parts: [{text: ctx + '\n\nPredloži najviše 2 teme koje vrijedi da asistent sam istražuje na internetu i drži ažurnim zbog ovog korisnika (njegovi projekti, interesovanja, tehnologije koje koristi). Već praćene teme: ' + (topics.map(function(x){ return x.t; }).join(', ') || 'nema') + '. Vrati JSON {"topics":["..."]}. Ako nema dobrih tema, vrati {"topics":[]}.'}]}], {json: true, models: MODELS_Q, system: 'Odgovaras samo JSON-om.'});
+    var list = [];
+    try{ list = JSON.parse(r.text.slice(r.text.indexOf('{'), r.text.lastIndexOf('}') + 1)).topics || []; }catch(e){}
+    list.slice(0, 2).forEach(function(t){
+      t = String(t).trim();
+      if(t && t.length < 80 && topics.length < 12 && !topics.some(function(x){ return x.t.toLowerCase() === t.toLowerCase(); })) topics.push({t: t, auto: true, at: 0});
+    });
+    saveK();
+  }
+
+  async function cycle(manual){
+    if(busy) return [];
+    busy = true;
+    var done = [];
+    try{
+      if(!manual){ lastRun = Date.now(); LS.setItem('klast', String(lastRun)); }
+      await suggestTopics().catch(function(){});
+      var list = topics.slice().sort(function(a, b){ return (a.at || 0) - (b.at || 0); }).slice(0, 3);
+      for(var i = 0; i < list.length; i++){
+        var r = await learnTopic(list[i].t).catch(function(e){ return {ok: false, why: e.message}; });
+        if(r.ok) done.push(list[i].t);
+        else if(/kvota/.test(r.why || '')) break;
+        await sleep(1500);
+      }
+    }finally{ busy = false; }
+    return done;
+  }
+
+  function knowText(){
+    if(!know.length || !canLearn()) return '';
+    var q = String(window.__lastQ || '').toLowerCase();
+    var words = q.split(/[^a-zčćžšđ0-9]+/).filter(function(w){ return w.length > 3; });
+    var picked = [];
+    if(words.length){
+      know.forEach(function(n){
+        var hay = (n.topic + ' ' + n.text).toLowerCase();
+        var sc = 0;
+        words.forEach(function(w){ if(hay.indexOf(w) >= 0) sc++; });
+        if(sc > 0) picked.push({n: n, sc: sc});
+      });
+      picked.sort(function(a, b){ return b.sc - a.sc; });
+      picked = picked.slice(0, 4).map(function(x){ return x.n; });
+    }else{
+      picked = know.slice(-2);
+    }
+    if(!picked.length) return '';
+    var s = picked.map(function(n){ return '[' + n.topic + ', ' + dstr(n.at) + '] ' + n.text; }).join(' | ');
+    return ' ZNANJE KOJE SI SAM NAUČIO PRETRAGOM (koristi ako je relevantno i spomeni datum): ' + s.slice(0, 2500);
+  }
+  window.__knowText = knowText;
+  if(typeof factsText === 'function'){
+    var _fk = factsText;
+    factsText = function(){ return _fk() + knowText(); };
+  }
+
+  var kov, klist, kstat, kauto, kinp;
+  function renderK(){
+    klist.innerHTML = '';
+    if(!topics.length){
+      var e = document.createElement('div');
+      e.style.cssText = 'color:#8a7a45;padding:8px 4px;line-height:1.4';
+      e.textContent = 'Još nemam tema. Dodaj temu ispod, ili napiši "nauči se o ..." u četu. Predložiću i sam teme iz naših razgovora.';
+      klist.appendChild(e);
+    }
+    topics.forEach(function(tp, i){
+      var box = document.createElement('div');
+      box.className = 'ktop';
+      var h = document.createElement('div');
+      h.className = 'kh';
+      var b = document.createElement('b');
+      b.textContent = tp.t + (tp.auto ? ' (moj prijedlog)' : '');
+      var notes = know.filter(function(n){ return n.topic === tp.t; });
+      var sm = document.createElement('small');
+      sm.textContent = notes.length ? notes.length + ' činjenica, ' + dstr(notes[0].at) : 'još nije naučeno';
+      var x = document.createElement('button');
+      x.textContent = '×';
+      x.onclick = function(){
+        topics.splice(i, 1);
+        know = know.filter(function(n){ return n.topic !== tp.t; });
+        saveK();
+        renderK();
+      };
+      h.appendChild(b);
+      h.appendChild(sm);
+      h.appendChild(x);
+      box.appendChild(h);
+      if(notes.length){
+        var ul = document.createElement('ul');
+        notes.forEach(function(n){ var li = document.createElement('li'); li.textContent = n.text; ul.appendChild(li); });
+        box.appendChild(ul);
+      }
+      klist.appendChild(box);
+    });
+    kauto.checked = autoOn;
+    kstat.textContent = lastRun ? 'Zadnje automatsko učenje: ' + dstr(lastRun) + ' ' + new Date(lastRun).toTimeString().slice(0, 5) : 'Automatsko učenje još nije radilo.';
+    var rt = $k('mknowt');
+    if(rt) rt.textContent = 'Znanje i učenje (' + topics.length + ' tema)';
+  }
+
+  function note(text){
+    if(typeof add === 'function'){ var b = add('bot', text); return b; }
+  }
+
+  function knowUI(){
+    var sh = document.querySelector('#menu .sheet2');
+    if(!sh || $k('mknow')) return;
+    var row = document.createElement('button');
+    row.className = 'row';
+    row.id = 'mknow';
+    var ic = document.createElement('i');
+    try{ ic.innerHTML = I.brain; }catch(e){}
+    var sp = document.createElement('span');
+    sp.id = 'mknowt';
+    row.appendChild(ic);
+    row.appendChild(sp);
+    var before = $k('mclr');
+    if(before) sh.insertBefore(row, before); else sh.appendChild(row);
+
+    kov = document.createElement('div');
+    kov.id = 'kmenu';
+    var box = document.createElement('div');
+    box.className = 'sheet2';
+    var top = document.createElement('div');
+    top.className = 'sh-top';
+    var cx = document.createElement('button');
+    cx.id = 'kx';
+    cx.textContent = '✕';
+    var ti = document.createElement('b');
+    ti.textContent = 'Znanje i učenje';
+    var sp2 = document.createElement('span');
+    sp2.style.width = '36px';
+    top.appendChild(cx);
+    top.appendChild(ti);
+    top.appendChild(sp2);
+    box.appendChild(top);
+
+    var ar = document.createElement('div');
+    ar.className = 'row';
+    var as = document.createElement('span');
+    as.innerHTML = 'Uči sam (automatski)<small>pretražuje i dopunjuje znanje kad je aplikacija otvorena</small>';
+    var lb = document.createElement('label');
+    lb.className = 'sw';
+    kauto = document.createElement('input');
+    kauto.type = 'checkbox';
+    var sl = document.createElement('span');
+    lb.appendChild(kauto);
+    lb.appendChild(sl);
+    ar.appendChild(as);
+    ar.appendChild(lb);
+    box.appendChild(ar);
+    kauto.onchange = function(){ autoOn = kauto.checked; LS.setItem('kauto', autoOn ? '1' : '0'); };
+
+    var add1 = document.createElement('div');
+    add1.className = 'kadd';
+    kinp = document.createElement('input');
+    kinp.placeholder = 'Nova tema (npr. kriptovalute)';
+    kinp.autocomplete = 'off';
+    var ab = document.createElement('button');
+    ab.textContent = 'Dodaj i nauči';
+    add1.appendChild(kinp);
+    add1.appendChild(ab);
+    box.appendChild(add1);
+
+    var nb = document.createElement('button');
+    nb.className = 'row';
+    var ns = document.createElement('span');
+    ns.textContent = 'Uči sada (sve teme)';
+    nb.appendChild(ns);
+    box.appendChild(nb);
+
+    kstat = document.createElement('div');
+    kstat.style.cssText = 'color:#8a7a45;font-size:13px;padding:2px 6px';
+    box.appendChild(kstat);
+    klist = document.createElement('div');
+    box.appendChild(klist);
+    kov.appendChild(box);
+    document.body.appendChild(kov);
+
+    cx.onclick = function(){ kov.classList.remove('show'); };
+    kov.onclick = function(e){ if(e.target === kov) kov.classList.remove('show'); };
+    row.onclick = function(){
+      if(typeof closeMenu === 'function') closeMenu(); else $k('menu').classList.remove('show');
+      renderK();
+      kov.classList.add('show');
+    };
+    ab.onclick = async function(){
+      var t = kinp.value.trim();
+      if(!t || busy) return;
+      if(topics.length >= 12){ kstat.textContent = 'Najviše 12 tema, obriši neku.'; return; }
+      if(!topics.some(function(x){ return x.t.toLowerCase() === t.toLowerCase(); })) topics.push({t: t, auto: false, at: 0});
+      kinp.value = '';
+      saveK();
+      renderK();
+      kstat.textContent = 'Učim: ' + t + '...';
+      busy = true;
+      var r = {ok: false, why: 'greška'};
+      try{ r = await learnTopic(t); }catch(e){ r.why = e.message; }
+      busy = false;
+      renderK();
+      kstat.textContent = r.ok ? 'Naučeno: ' + t : 'Nije uspjelo: ' + r.why;
+    };
+    nb.onclick = async function(){
+      if(busy) return;
+      kstat.textContent = 'Učim, pričekaj...';
+      var done = await cycle(true);
+      renderK();
+      kstat.textContent = done.length ? 'Naučeno: ' + done.join(', ') : 'Ništa novo (nema tema ili je kvota potrošena).';
+    };
+    var rt = $k('mknowt');
+    if(rt) rt.textContent = 'Znanje i učenje (' + topics.length + ' tema)';
+  }
+
+  if(typeof sendText === 'function'){
+    var _s3 = sendText;
+    sendText = async function(){
+      var inp = $k('inp');
+      var text = inp ? inp.value.trim() : '';
+      if(text) window.__lastQ = text;
+      var m = text.match(/^\s*(?:nau[čc]i|u[čc]i)\s+(?!me\b|mene\b|nas\b)(?:se\s+)?(?:o\s+)?(.+)$/i);
+      var hasAtt = (typeof atts !== 'undefined') && atts.length > 0;
+      if(!m || !key || hasAtt || !canLearn()) return _s3();
+      var topic = m[1].trim().replace(/[.!?]+$/, '');
+      inp.value = '';
+      if(typeof syncAct === 'function') syncAct();
+      add('user', text);
+      if(/^da\s+/i.test(topic)){
+        try{ if(typeof facts !== 'undefined'){ facts.push('Korisnik je rekao ' + topic); if(typeof saveFacts === 'function') saveFacts(); } }catch(e){}
+        add('bot', 'Zapamtio sam: ' + topic);
+        return;
+      }
+      if(topics.length >= 12 && !topics.some(function(x){ return x.t.toLowerCase() === topic.toLowerCase(); })){
+        add('bot', 'Već pratim 12 tema. Obriši neku u meniju Znanje i učenje.');
+        return;
+      }
+      if(!topics.some(function(x){ return x.t.toLowerCase() === topic.toLowerCase(); })) topics.push({t: topic, auto: false, at: 0});
+      saveK();
+      var prog = add('bot', 'Učim o: ' + topic + '...');
+      busy = true;
+      var r = {ok: false, why: 'greška'};
+      try{ r = await learnTopic(topic); }catch(e){ r.why = e.message; }
+      busy = false;
+      if(r.ok){
+        prog.textContent = 'Naučio sam o "' + topic + '":\n' + r.notes.map(function(n){ return '- ' + n; }).join('\n');
+        try{ if(window.renderMd) renderMd(prog); }catch(e){}
+        try{ if(window.__cardsInto) window.__cardsInto(r.links, prog); }catch(e){}
+        try{
+          history.push({role: 'user', parts: [{text: text}]}, {role: 'model', parts: [{text: 'Naučio sam o "' + topic + '": ' + r.notes.join(' ')}]});
+          if(typeof save === 'function') save();
+        }catch(e){}
+      }else{
+        prog.textContent = 'Nisam uspio da naučim "' + topic + '": ' + r.why + '.';
+      }
+      renderKSafe();
+    };
+  }
+  function renderKSafe(){ try{ if(klist) renderK(); }catch(e){} }
+
+  async function autoCheck(hidden){
+    if(!autoOn || !key || busy || !canLearn()) return;
+    if(Date.now() - lastRun < HOURS * 3600 * 1000) return;
+    var done = await cycle(false);
+    renderKSafe();
+    if(done.length) note('Naučio sam nešto novo o: ' + done.join(', ') + '.');
+  }
+  var hiddenAt = 0;
+  document.addEventListener('visibilitychange', function(){
+    if(document.hidden){ hiddenAt = Date.now(); return; }
+    if(hiddenAt && Date.now() - hiddenAt > 30 * 60 * 1000) autoCheck();
+  });
+  knowUI();
+  setTimeout(function(){ autoCheck(); }, 25000);
+  window.__ucenje = {learnTopic: learnTopic, cycle: cycle, knowText: knowText, topics: function(){ return topics; }, know: function(){ return know; }};
+})();
+
+</script>
 </body></html>
