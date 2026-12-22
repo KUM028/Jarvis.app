@@ -1948,4 +1948,329 @@ document.querySelectorAll('#log .m.bot').forEach(function(b){ try{ renderMd(b); 
 })();
 
 </script>
+<script id="novo">
+(function(){
+  if(window.__novoLoaded) return;
+  window.__novoLoaded = true;
+  var LS = window.localStorage;
+  function $n(id){ return document.getElementById(id); }
+  function jget(k, d){ try{ var v = JSON.parse(LS.getItem(k)); return v == null ? d : v; }catch(e){ return d; } }
+  function natp(name, method, args){
+    var C = window.Capacitor;
+    if(C && C.Plugins && C.Plugins[name]) return C.Plugins[name][method](args || {});
+    if(C && C.nativePromise) return C.nativePromise(name, method, args || {});
+    return Promise.reject(new Error('nije dostupno'));
+  }
+  function note(t){ try{ return add('bot', t); }catch(e){} }
+  function inVoice(){ return document.body.classList.contains('voice'); }
+
+  var css = '#amenu{position:fixed;inset:0;background:#000c;display:none;align-items:flex-end;justify-content:center;z-index:32}#amenu.show{display:flex}' +
+    '#aview{position:fixed;inset:0;background:#000;display:none;flex-direction:column;z-index:60}#aview.show{display:flex}' +
+    '#aview .at{display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid #3a2f0c;color:var(--g,#d4af37);font-weight:600}' +
+    '#aview .at button{background:none;border:0;color:var(--g,#d4af37);font-size:24px;padding:4px 8px}' +
+    '#aview iframe{flex:1;border:0;background:#fff;width:100%}' +
+    '.atool{display:flex;align-items:center;gap:10px;border:1px solid #3a2f0c;border-radius:14px;padding:12px 14px;margin:6px 0;color:#f1e6c8}' +
+    '.atool b{flex:1;color:var(--g,#d4af37);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.atool button{background:none;border:1px solid var(--g,#d4af37);color:var(--g,#d4af37);border-radius:12px;padding:6px 12px;font-size:14px}' +
+    '#upd{position:fixed;left:12px;right:12px;top:calc(60px + env(safe-area-inset-top));z-index:40;display:none;align-items:center;gap:10px;background:#000;border:1px solid var(--g,#d4af37);border-radius:16px;padding:10px 12px;color:#f1e6c8;box-shadow:0 0 16px #d4af3744;font-size:14px}' +
+    '#upd.show{display:flex}#upd span{flex:1}#upd a{background:linear-gradient(135deg,var(--gl,#f5d76e),var(--g,#d4af37) 55%,var(--gd,#8a6d1a));color:#000;font-weight:600;border-radius:12px;padding:8px 12px;text-decoration:none}#upd button{background:none;border:0;color:var(--g,#d4af37);font-size:20px}';
+  var st = document.createElement('style');
+  st.id = 'novocss';
+  st.textContent = css;
+  document.head.appendChild(st);
+
+  /* ---------- 1. Dnevni pregled ---------- */
+  var briefOn = LS.getItem('brief') !== '0';
+  var briefBusy = false;
+  function bgDate(){
+    try{ return new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Belgrade', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date()); }
+    catch(e){ return new Date().toISOString().slice(0, 10); }
+  }
+  function bgHour(){
+    try{ return parseInt(new Intl.DateTimeFormat('en-GB', {timeZone: 'Europe/Belgrade', hour: '2-digit', hourCycle: 'h23'}).format(new Date()), 10); }
+    catch(e){ return new Date().getHours(); }
+  }
+  function bgNice(){
+    try{ return new Intl.DateTimeFormat('sr-Latn-RS', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Belgrade'}).format(new Date()); }
+    catch(e){ return bgDate(); }
+  }
+  async function briefing(manual){
+    if(briefBusy) return;
+    briefBusy = true;
+    var box = note('Pripremam dnevni pregled...');
+    try{
+      var tp = [];
+      try{ tp = (window.__ucenje ? window.__ucenje.topics() : []).slice(0, 5).map(function(x){ return x.t; }); }catch(e){}
+      var prompt = 'Napravi kratak dnevni pregled za korisnika koji živi u Srbiji, za današnji datum. Koristi pretragu interneta i navedi samo provjerene vijesti sa datumom. Odjeljci sa naslovima (markdown ##): ' + (tp.length ? '"Moje teme" (po temi 1 do 2 najnovije stvari: ' + tp.join('; ') + '), ' : '') + '"Srbija" (3 najvažnije vijesti), "Svijet" (3 vijesti), "Tehnologija i AI" (3 novosti). Svaka stavka je jedna rečenica do 25 riječi, počinje sa "- ". Na srpskom, latinicom. Ne izmišljaj.';
+      var r = await gen([{role: 'user', parts: [{text: prompt}]}], {tools: SEARCH, models: MODELS_T});
+      if(r.nosearch || !r.text){
+        if(manual) box.textContent = 'Pretraga je trenutno ograničena (kvota), pokušaj kasnije.';
+        else box.remove();
+        return;
+      }
+      box.textContent = '## Dnevni pregled, ' + bgNice() + '\n' + r.text;
+      try{ if(window.renderMd) renderMd(box); }catch(e){}
+      try{ if(typeof srcLinks === 'function') srcLinks(r.meta, box); }catch(e){}
+      LS.setItem('briefday', bgDate());
+      try{
+        history.push({role: 'user', parts: [{text: '[dnevni pregled]'}]}, {role: 'model', parts: [{text: 'Dnevni pregled, ' + bgNice() + ': ' + r.text}]});
+        if(typeof save === 'function') save();
+      }catch(e){}
+    }catch(e){
+      if(manual) box.textContent = 'Greška: ' + e.message; else box.remove();
+    }finally{ briefBusy = false; }
+  }
+  function briefCheck(){
+    if(!briefOn || !key || inVoice() || briefBusy) return;
+    if(bgHour() < 6) return;
+    if(LS.getItem('briefday') === bgDate()) return;
+    briefing(false);
+  }
+  window.__briefing = briefing;
+
+  /* ---------- 2. Moji alati ---------- */
+  var tools = jget('alati', []);
+  function saveT(){ try{ LS.setItem('alati', JSON.stringify(tools.slice(-20))); }catch(e){} }
+  function updToolLabel(){ var s = $n('malatit'); if(s) s.textContent = 'Moji alati (' + tools.length + ')'; }
+  function saveTool(html, btn){
+    if(html.length > 400000){ btn.textContent = 'Prevelik'; return; }
+    var m = html.match(/<title[^>]*>([^<]{1,60})<\/title>/i);
+    var name = m && m[1].trim() ? m[1].trim() : 'Alat ' + (tools.length + 1);
+    tools = tools.filter(function(t){ return t.name !== name; });
+    tools.push({id: Date.now(), name: name, html: html, at: Date.now()});
+    saveT();
+    updToolLabel();
+    btn.textContent = 'Sačuvano ✓';
+    setTimeout(function(){ btn.textContent = '💾 Sačuvaj alat'; }, 2000);
+  }
+  var decT = null;
+  function decorate(){
+    document.querySelectorAll('#log .code').forEach(function(c){
+      if(c.dataset.tool) return;
+      var lab = c.querySelector('.ch span');
+      var bt = c.querySelector('.cbtn');
+      var code = c.querySelector('pre code');
+      if(!lab || !bt || !code) return;
+      var lang = lab.textContent.toLowerCase();
+      if(lang !== 'html' && lang !== 'htm') return;
+      c.dataset.tool = '1';
+      var b = document.createElement('button');
+      b.textContent = '💾 Sačuvaj alat';
+      b.onclick = function(){ saveTool(code.textContent, b); };
+      bt.appendChild(b);
+    });
+  }
+  var lg = $n('log');
+  if(lg){
+    new MutationObserver(function(){ clearTimeout(decT); decT = setTimeout(decorate, 150); }).observe(lg, {childList: true, subtree: true});
+    decorate();
+  }
+  var aview = null, aframe = null, atitle = null;
+  function openTool(t){
+    if(!aview){
+      aview = document.createElement('div');
+      aview.id = 'aview';
+      var top = document.createElement('div');
+      top.className = 'at';
+      atitle = document.createElement('span');
+      var x = document.createElement('button');
+      x.textContent = '✕';
+      x.onclick = function(){ aview.classList.remove('show'); if(aframe) aframe.srcdoc = ''; };
+      top.appendChild(atitle);
+      top.appendChild(x);
+      aframe = document.createElement('iframe');
+      aframe.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals');
+      aview.appendChild(top);
+      aview.appendChild(aframe);
+      document.body.appendChild(aview);
+    }
+    atitle.textContent = t.name;
+    aframe.srcdoc = t.html;
+    aview.classList.add('show');
+  }
+  var amenu = null, alist = null;
+  function renderTools(){
+    alist.innerHTML = '';
+    if(!tools.length){
+      var e = document.createElement('div');
+      e.style.cssText = 'color:#8a7a45;padding:8px 4px;line-height:1.4';
+      e.textContent = 'Još nema alata. Reci Jarvisu npr. "napravi mi kalkulator za rate kredita", pa u HTML kodu pritisni Pokreni, a ako ti odgovara, Sačuvaj alat.';
+      alist.appendChild(e);
+    }
+    tools.forEach(function(t, i){
+      var r = document.createElement('div');
+      r.className = 'atool';
+      var b = document.createElement('b');
+      b.textContent = t.name;
+      var o = document.createElement('button');
+      o.textContent = 'Otvori';
+      o.onclick = function(){ amenu.classList.remove('show'); openTool(t); };
+      var d = document.createElement('button');
+      d.textContent = '×';
+      d.onclick = function(){ tools.splice(i, 1); saveT(); renderTools(); updToolLabel(); };
+      r.appendChild(b);
+      r.appendChild(o);
+      r.appendChild(d);
+      alist.appendChild(r);
+    });
+  }
+
+  /* ---------- 3. Nova verzija ---------- */
+  var REPO = 'KUM028/Jarvis.app';
+  function showUpd(latest, url){
+    if(LS.getItem('updskip') === String(latest)) return;
+    var u = $n('upd');
+    if(!u){
+      u = document.createElement('div');
+      u.id = 'upd';
+      document.body.appendChild(u);
+    }
+    u.innerHTML = '';
+    var s = document.createElement('span');
+    s.textContent = 'Nova verzija Jarvisa je spremna (build ' + latest + ').';
+    var a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    a.textContent = 'Preuzmi';
+    var x = document.createElement('button');
+    x.textContent = '✕';
+    x.onclick = function(){ LS.setItem('updskip', String(latest)); u.classList.remove('show'); };
+    u.appendChild(s);
+    u.appendChild(a);
+    u.appendChild(x);
+    u.classList.add('show');
+  }
+  async function checkUpdate(manual){
+    var cur = 0;
+    try{ var inf = await natp('App', 'getInfo'); cur = parseInt(inf.build, 10) || 0; }catch(e){}
+    if(!cur){
+      if(manual) note('Ne mogu da vidim koja je verzija instalirana. Instaliraj najnoviji APK jednom, poslije toga javljam sam kad ima nova.');
+      return;
+    }
+    var j = null;
+    try{
+      var r = await fetch('https://api.github.com/repos/' + REPO + '/releases/tags/latest');
+      j = await r.json();
+    }catch(e){
+      try{ var r2 = await natp('CapacitorHttp', 'get', {url: 'https://api.github.com/repos/' + REPO + '/releases/tags/latest', headers: {'Accept': 'application/vnd.github+json'}}); j = typeof r2.data === 'string' ? JSON.parse(r2.data) : r2.data; }catch(x){}
+    }
+    if(!j){ if(manual) note('Ne mogu da provjerim novu verziju (internet?).'); return; }
+    var m = String(j.body || '').match(/build\s+(\d+)/i);
+    var latest = m ? parseInt(m[1], 10) : 0;
+    var asset = (j.assets || []).filter(function(a){ return /\.apk$/i.test(a.name); })[0];
+    LS.setItem('updchk', String(Date.now()));
+    if(latest > cur && asset){
+      if(manual) LS.removeItem('updskip');
+      showUpd(latest, asset.browser_download_url);
+      if(manual) note('Nova verzija je spremna (build ' + latest + ', ti imaš ' + cur + '). Pritisni Preuzmi pri vrhu.');
+    }else if(manual){
+      note('Imaš najnoviju verziju (build ' + cur + ').');
+    }
+  }
+  window.__checkUpdate = checkUpdate;
+  function updCheckAuto(){
+    var last = parseInt(LS.getItem('updchk') || '0') || 0;
+    if(Date.now() - last > 6 * 3600 * 1000) checkUpdate(false);
+  }
+
+  /* ---------- meni ---------- */
+  function ico(name){ var i = document.createElement('i'); try{ i.innerHTML = I[name]; }catch(e){} return i; }
+  function menuUI(){
+    var sh = document.querySelector('#menu .sheet2');
+    if(!sh || $n('mbrief')) return;
+    var before = $n('mclr');
+    function put(el){ if(before) sh.insertBefore(el, before); else sh.appendChild(el); }
+
+    var rb = document.createElement('div');
+    rb.className = 'row';
+    rb.id = 'mbrief';
+    rb.appendChild(ico('web'));
+    var sb = document.createElement('span');
+    sb.innerHTML = 'Dnevni pregled<small>dodirni za pregled sada, prekidač za automatski svako jutro</small>';
+    var lb = document.createElement('label');
+    lb.className = 'sw';
+    var cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = briefOn;
+    var sl = document.createElement('span');
+    lb.appendChild(cb);
+    lb.appendChild(sl);
+    rb.appendChild(sb);
+    rb.appendChild(lb);
+    rb.onclick = function(e){
+      if(e.target === cb || e.target === sl || e.target === lb) return;
+      if(typeof closeMenu === 'function') closeMenu();
+      briefing(true);
+    };
+    cb.onchange = function(){ briefOn = cb.checked; LS.setItem('brief', briefOn ? '1' : '0'); };
+    put(rb);
+
+    var rt = document.createElement('button');
+    rt.className = 'row';
+    rt.id = 'malati';
+    rt.appendChild(ico('file'));
+    var st2 = document.createElement('span');
+    st2.id = 'malatit';
+    rt.appendChild(st2);
+    put(rt);
+
+    var ru = document.createElement('button');
+    ru.className = 'row';
+    ru.id = 'mupd';
+    ru.appendChild(ico('send'));
+    var su = document.createElement('span');
+    su.textContent = 'Provjeri novu verziju aplikacije';
+    ru.appendChild(su);
+    ru.onclick = function(){ if(typeof closeMenu === 'function') closeMenu(); checkUpdate(true); };
+    put(ru);
+
+    amenu = document.createElement('div');
+    amenu.id = 'amenu';
+    var box = document.createElement('div');
+    box.className = 'sheet2';
+    var top = document.createElement('div');
+    top.className = 'sh-top';
+    var cx = document.createElement('button');
+    cx.id = 'ax';
+    cx.textContent = '✕';
+    cx.style.cssText = 'background:none;border:0;color:var(--g,#d4af37);font-size:22px;padding:6px';
+    var ti = document.createElement('b');
+    ti.textContent = 'Moji alati';
+    var sp = document.createElement('span');
+    sp.style.width = '36px';
+    top.appendChild(cx);
+    top.appendChild(ti);
+    top.appendChild(sp);
+    box.appendChild(top);
+    alist = document.createElement('div');
+    box.appendChild(alist);
+    amenu.appendChild(box);
+    document.body.appendChild(amenu);
+    cx.onclick = function(){ amenu.classList.remove('show'); };
+    amenu.onclick = function(e){ if(e.target === amenu) amenu.classList.remove('show'); };
+    rt.onclick = function(){
+      if(typeof closeMenu === 'function') closeMenu();
+      renderTools();
+      amenu.classList.add('show');
+    };
+    updToolLabel();
+  }
+
+  var TOOLHINT = ' Ako korisnik traži alat, kalkulator, igru ili malu aplikaciju, napiši je kao JEDAN kompletan HTML fajl (CSS i JavaScript unutra, bez vanjskih biblioteka, tamna pozadina sa zlatnim detaljima, prilagođen telefonu) u jednom html bloku. Korisnik ga može pokrenuti dugmetom Pokreni i sačuvati dugmetom Sačuvaj alat. Alat ne smije slati podatke nigdje niti tražiti ključeve.';
+  if(typeof factsText === 'function'){
+    var _fn = factsText;
+    factsText = function(){ return _fn() + TOOLHINT; };
+  }
+
+  menuUI();
+  setTimeout(briefCheck, 12000);
+  setTimeout(updCheckAuto, 6000);
+  var hiddenAt = 0;
+  document.addEventListener('visibilitychange', function(){
+    if(document.hidden){ hiddenAt = Date.now(); return; }
+    if(hiddenAt && Date.now() - hiddenAt > 30 * 60 * 1000){ briefCheck(); updCheckAuto(); }
+  });
+})();
+
+</script>
 </body></html>
