@@ -2273,4 +2273,299 @@ document.querySelectorAll('#log .m.bot').forEach(function(b){ try{ renderMd(b); 
 })();
 
 </script>
+<script id="pametan">
+(function(){
+  if(window.__pametanLoaded) return;
+  window.__pametanLoaded = true;
+  var LS = window.localStorage;
+  var UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36';
+  function $q(id){ return document.getElementById(id); }
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  function jget(k, d){ try{ var v = JSON.parse(LS.getItem(k)); return v == null ? d : v; }catch(e){ return d; } }
+  function natp(name, method, args){
+    var C = window.Capacitor;
+    if(C && C.Plugins && C.Plugins[name]) return C.Plugins[name][method](args || {});
+    if(C && C.nativePromise) return C.nativePromise(name, method, args || {});
+    return Promise.reject(new Error('nije dostupno'));
+  }
+  function memOk(){ return !(typeof memOn !== 'undefined' && !memOn); }
+
+  var css = '#lmenu{position:fixed;inset:0;background:#000c;display:none;align-items:flex-end;justify-content:center;z-index:33}#lmenu.show{display:flex}' +
+    '.lrow{display:flex;align-items:flex-start;gap:10px;border:1px solid #3a2f0c;border-radius:14px;padding:10px 12px;margin:6px 0;color:#f1e6c8;line-height:1.4;font-size:15px}' +
+    '.lrow span{flex:1}.lrow button{background:none;border:0;color:var(--g,#d4af37);font-size:22px;line-height:1;padding:0 4px}';
+  var st = document.createElement('style');
+  st.id = 'pametancss';
+  st.textContent = css;
+  document.head.appendChild(st);
+
+  /* ---------- lekcije iz ispravki ---------- */
+  var lessons = jget('lekcije', []);
+  function saveL(){ try{ LS.setItem('lekcije', JSON.stringify(lessons.slice(-25))); }catch(e){} }
+  function looksCorrection(t){
+    if(t.length > 300) return false;
+    return /^\s*(ne(?=[,.!\s])|nije\s+ta[čc]no|pogre[šs]no|neta[čc]no|gre[šs]i[šs]|ne\s+valja|ispravka|zapravo|od\s+sada|ubudu[ćc]e|uvijek|uvek|nikad|nikada)(?![a-zčćžšđ])/i.test(t);
+  }
+  async function learnLesson(text){
+    if(!memOk() || !key) return;
+    var prev = '';
+    for(var i = history.length - 3; i >= 0; i--){
+      if(history[i].role === 'model'){ prev = history[i].parts[0].text; break; }
+    }
+    var r = await gen([{role: 'user', parts: [{text: 'Jarvis je dao odgovor: "' + prev.slice(0, 600) + '"\nKorisnik odgovara: "' + text + '"\n\nAko je ovo ispravka ili kritika odgovora, ili trajno uputstvo kako Jarvis treba da se ponaša, formuliraj JEDNO kratko pravilo (najviše 25 riječi, na srpskom, npr. "Kad pitam o ..., uradi ...") koje će mu pomoći ubuduće. Ako je ovo samo obično pitanje ili razgovor, vrati prazno pravilo. Vrati JSON {"lesson":"..."}.'}]}], {json: true, models: MODELS_Q, system: 'Odgovaras samo JSON-om.'});
+    var l = '';
+    try{ l = String(JSON.parse(r.text.slice(r.text.indexOf('{'), r.text.lastIndexOf('}') + 1)).lesson || '').trim(); }catch(e){}
+    if(l.length < 10 || l.length > 220) return;
+    if(lessons.some(function(x){ return x.t.toLowerCase() === l.toLowerCase(); })) return;
+    lessons.push({t: l, at: Date.now()});
+    saveL();
+    updLessonLabel();
+  }
+  function lessonsText(){
+    if(!lessons.length || !memOk()) return '';
+    return ' PRAVILA KOJA SI NAUČIO IZ KORISNIKOVIH ISPRAVKI (poštuj ih): ' + lessons.slice(-12).map(function(x){ return x.t; }).join(' | ').slice(0, 1500);
+  }
+
+  /* ---------- sažeci starih razgovora ---------- */
+  var summ = jget('summ', []);
+  var compBusy = false;
+  function summText(){
+    if(!summ.length || !memOk()) return '';
+    return ' SAŽETAK RANIJIH RAZGOVORA (starije poruke su sažete): ' + summ.slice(-3).map(function(x){ return x.text; }).join(' || ').slice(0, 1400);
+  }
+  async function maybeCompact(){
+    if(compBusy || history.length <= 100 || !key || !memOk()) return;
+    compBusy = true;
+    try{
+      var old = history.slice(0, 50);
+      var convo = old.map(function(m){ return (m.role === 'user' ? 'Korisnik: ' : 'Jarvis: ') + m.parts[0].text.slice(0, 500); }).join('\n');
+      var r = await gen([{role: 'user', parts: [{text: 'Sažmi ovaj stariji razgovor u najviše 8 kratkih tačaka koje vrijedi pamtiti (dogovori, odluke, planovi, otvorena pitanja, važne činjenice). Samo bitno, svaka tačka počinje sa "- ".\n\n' + convo}]}], {models: MODELS_Q, system: 'Ti sažimaš razgovore na srpskom jeziku.'});
+      var t = (r.text || '').trim();
+      if(t.length >= 20){
+        summ.push({at: Date.now(), text: t.slice(0, 900)});
+        summ = summ.slice(-8);
+        LS.setItem('summ', JSON.stringify(summ));
+        history.splice(0, 50);
+        while(history.length && history[0].role !== 'user') history.shift();
+        if(window.__saveOrig) window.__saveOrig();
+      }
+    }catch(e){}
+    compBusy = false;
+  }
+  if(typeof save === 'function'){
+    window.__saveOrig = save;
+    save = function(){
+      var r = window.__saveOrig.apply(this, arguments);
+      try{ maybeCompact(); }catch(e){}
+      return r;
+    };
+  }
+
+  /* ---------- temeljito istraživanje ---------- */
+  function addLinks(list, meta, max){
+    var ch = (meta && meta.groundingChunks) || [];
+    ch.forEach(function(c){
+      var w = c.web;
+      if(!w || !w.uri || list.length >= max) return;
+      if(list.some(function(x){ return x.uri === w.uri; })) return;
+      if(list.filter(function(x){ return x.title === w.title; }).length >= 2) return;
+      list.push({uri: w.uri, title: w.title || w.uri});
+    });
+  }
+  function pageText(html){
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    var title = (doc.title || '').trim();
+    ['script', 'style', 'nav', 'footer', 'header', 'aside', 'form', 'noscript', 'svg', 'iframe'].forEach(function(t){
+      doc.querySelectorAll(t).forEach(function(n){ n.remove(); });
+    });
+    var root = doc.querySelector('article') || doc.querySelector('main') || doc.body;
+    var txt = (root ? root.textContent : '').replace(/\s+/g, ' ').trim();
+    if(txt.length < 300 && doc.body) txt = doc.body.textContent.replace(/\s+/g, ' ').trim();
+    return {title: title, text: txt.slice(0, 3500)};
+  }
+  window.__pageText = pageText;
+  function fetchPage(url){
+    var job = natp('CapacitorHttp', 'get', {url: url, headers: {'User-Agent': UA, 'Accept-Language': 'sr,en;q=0.8'}, responseType: 'text', connectTimeout: 6000, readTimeout: 8000}).then(function(r){
+      var html = String(r.data || '');
+      if(html.length < 200) throw new Error('prazno');
+      var p = pageText(html.slice(0, 400000));
+      p.url = r.url || url;
+      return p;
+    });
+    var to = new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('vrijeme')); }, 10000); });
+    return Promise.race([job, to]);
+  }
+  async function research(text){
+    var prog = add('bot', 'Planiram istraživanje...');
+    try{
+      var pl = await gen([{role: 'user', parts: [{text: 'Korisnik traži temeljito istraživanje: ' + text + '\n\nRazbij zadatak na najviše 4 posebna upita za pretragu interneta koji zajedno pokrivaju sve što je tražio. Vrati JSON {"queries":["..."]}.'}]}], {json: true, models: MODELS_Q, system: 'Odgovaras samo JSON-om.'});
+      var qs = [];
+      try{ qs = JSON.parse(pl.text.slice(pl.text.indexOf('{'), pl.text.lastIndexOf('}') + 1)).queries || []; }catch(e){}
+      qs = qs.map(String).filter(Boolean).slice(0, 4);
+      if(!qs.length) qs = [text];
+      prog.textContent = 'Istražujem:\n' + qs.map(function(q, i){ return (i + 1) + '. ' + q; }).join('\n');
+      var links = [], sums = [];
+      await Promise.all(qs.map(async function(q, i){
+        await sleep(i * 700);
+        try{
+          var r = await gen([{role: 'user', parts: [{text: 'Pretraži internet: ' + q + '\nVrati kratke nalaze (najviše 120 riječi) sa konkretnim činjenicama.'}]}], {tools: SEARCH, models: MODELS_T});
+          if(r.nosearch) return;
+          sums.push('UPIT: ' + q + '\n' + (r.text || ''));
+          addLinks(links, r.meta, 8);
+        }catch(e){}
+      }));
+      if(!links.length && !sums.length){
+        prog.textContent = 'Pretraga je trenutno nedostupna (kvota). Pokušaj kasnije.';
+        return;
+      }
+      var pick = links.slice(0, 5);
+      prog.textContent = 'Čitam ' + pick.length + ' stranica...';
+      var pages = [];
+      await Promise.all(pick.map(async function(l, i){
+        try{
+          var p = await fetchPage(l.uri);
+          if(p.text.length > 200) pages[i] = {title: p.title || l.title, url: p.url, text: p.text, uri: l.uri};
+        }catch(e){}
+      }));
+      pages = pages.filter(Boolean);
+      prog.textContent = 'Sastavljam odgovor...';
+      var src = pages.map(function(p, i){ return 'IZVOR [' + (i + 1) + ']: ' + p.title + ' (' + p.url + ')\n' + p.text; }).join('\n\n');
+      var f = await gen([{role: 'user', parts: [{text: 'Zadatak: ' + text + '\n\nSAŽECI PRETRAGE:\n' + sums.join('\n\n').slice(0, 6000) + '\n\nPROČITANE STRANICE:\n' + (src || '(nijedna stranica nije mogla da se pročita)') + '\n\nNapiši temeljit, tačan odgovor na srpskom, latinicom, strukturisan sa naslovima (##) i kratkim stavkama. Navodi izvore kao [1], [2] gdje se oslanjaš na stranicu. Ako se izvori ne slažu ili nešto nije potvrđeno, to jasno reci. Ne izmišljaj.'}]}], {models: MODELS_T});
+      prog.remove();
+      var fin = add('bot', f.text || '(prazan odgovor)');
+      try{ if(window.renderMd) renderMd(fin); }catch(e){}
+      var cl = pages.map(function(p, i){ return {uri: p.uri, title: '[' + (i + 1) + '] ' + p.title, snippet: p.text.slice(0, 140)}; });
+      try{ if(window.__cardsInto) window.__cardsInto(cl, fin); }catch(e){}
+      history.push({role: 'user', parts: [{text: text}]}, {role: 'model', parts: [{text: (f.text || '') + ' [pročitano ' + pages.length + ' stranica]'}]});
+      if(typeof save === 'function') save();
+    }catch(e){
+      prog.textContent = 'Greška: ' + e.message;
+    }
+  }
+  window.__research = research;
+
+  var resNext = false;
+  function looksResearch(t){
+    return /^\s*(temeljito|detaljno|duboko)\s+(istra[žz]i|pretra[žz]i)|^\s*istra[žz]i\s+(temeljito|detaljno)/i.test(t);
+  }
+  window.__looksResearch = looksResearch;
+  window.__looksCorrection = looksCorrection;
+  if(typeof sendText === 'function'){
+    var _sp = sendText;
+    sendText = async function(){
+      var inp = $q('inp');
+      var text = inp ? inp.value.trim() : '';
+      var hasAtt = (typeof atts !== 'undefined') && atts.length > 0;
+      var tm = (typeof taskMode !== 'undefined') && taskMode;
+      var web = (typeof webOn === 'undefined') || webOn;
+      if(text && !hasAtt && !tm && web && key && (resNext || looksResearch(text))){
+        resNext = false;
+        var rs = $q('mrest');
+        if(rs) rs.textContent = 'Temeljito istraživanje (čita stranice)';
+        inp.placeholder = (typeof PH !== 'undefined') ? PH : '';
+        inp.value = '';
+        if(typeof syncAct === 'function') syncAct();
+        add('user', text);
+        await research(text);
+        return;
+      }
+      var corr = text && !hasAtt && !tm && looksCorrection(text);
+      await _sp();
+      if(corr) learnLesson(text).catch(function(){});
+    };
+  }
+
+  /* ---------- meni ---------- */
+  var lmenu = null, llist = null;
+  function updLessonLabel(){ var s = $q('mlest'); if(s) s.textContent = 'Lekcije iz mojih ispravki (' + lessons.length + ')'; }
+  function renderLessons(){
+    llist.innerHTML = '';
+    if(!lessons.length){
+      var e = document.createElement('div');
+      e.style.cssText = 'color:#8a7a45;padding:8px 4px;line-height:1.4';
+      e.textContent = 'Još nema lekcija. Kad me ispraviš (npr. "ne, to nije tačno ...") ili kažeš "od sada ...", zapamtim pravilo i poštujem ga.';
+      llist.appendChild(e);
+    }
+    lessons.forEach(function(l, i){
+      var r = document.createElement('div');
+      r.className = 'lrow';
+      var s = document.createElement('span');
+      s.textContent = l.t;
+      var x = document.createElement('button');
+      x.textContent = '×';
+      x.onclick = function(){ lessons.splice(i, 1); saveL(); renderLessons(); updLessonLabel(); };
+      r.appendChild(s);
+      r.appendChild(x);
+      llist.appendChild(r);
+    });
+  }
+  function ico(name){ var i = document.createElement('i'); try{ i.innerHTML = I[name]; }catch(e){} return i; }
+  function menuUI(){
+    var sh = document.querySelector('#menu .sheet2');
+    if(!sh || $q('mles')) return;
+    var before = $q('mclr');
+    function put(el){ if(before) sh.insertBefore(el, before); else sh.appendChild(el); }
+    var rr = document.createElement('button');
+    rr.className = 'row';
+    rr.id = 'mres';
+    rr.appendChild(ico('web'));
+    var sr = document.createElement('span');
+    sr.id = 'mrest';
+    sr.textContent = 'Temeljito istraživanje (čita stranice)';
+    rr.appendChild(sr);
+    rr.onclick = function(){
+      resNext = !resNext;
+      sr.textContent = resNext ? 'Temeljito istraživanje: UKLJUČENO za sljedeću poruku' : 'Temeljito istraživanje (čita stranice)';
+      if(typeof closeMenu === 'function') closeMenu(); else $q('menu').classList.remove('show');
+      var i2 = $q('inp');
+      if(resNext && i2){ i2.placeholder = 'Šta da istražim temeljito?'; i2.focus(); }
+    };
+    put(rr);
+    var rl = document.createElement('button');
+    rl.className = 'row';
+    rl.id = 'mles';
+    rl.appendChild(ico('brain'));
+    var sl = document.createElement('span');
+    sl.id = 'mlest';
+    rl.appendChild(sl);
+    put(rl);
+    lmenu = document.createElement('div');
+    lmenu.id = 'lmenu';
+    var box = document.createElement('div');
+    box.className = 'sheet2';
+    var top = document.createElement('div');
+    top.className = 'sh-top';
+    var cx = document.createElement('button');
+    cx.textContent = '✕';
+    cx.style.cssText = 'background:none;border:0;color:var(--g,#d4af37);font-size:22px;padding:6px';
+    var ti = document.createElement('b');
+    ti.textContent = 'Lekcije iz mojih ispravki';
+    var sp = document.createElement('span');
+    sp.style.width = '36px';
+    top.appendChild(cx);
+    top.appendChild(ti);
+    top.appendChild(sp);
+    box.appendChild(top);
+    llist = document.createElement('div');
+    box.appendChild(llist);
+    lmenu.appendChild(box);
+    document.body.appendChild(lmenu);
+    cx.onclick = function(){ lmenu.classList.remove('show'); };
+    lmenu.onclick = function(e){ if(e.target === lmenu) lmenu.classList.remove('show'); };
+    rl.onclick = function(){
+      if(typeof closeMenu === 'function') closeMenu();
+      renderLessons();
+      lmenu.classList.add('show');
+    };
+    updLessonLabel();
+  }
+
+  if(typeof factsText === 'function'){
+    var _fp = factsText;
+    factsText = function(){ return _fp() + lessonsText() + summText(); };
+  }
+  menuUI();
+  window.__pametan = {lessons: function(){ return lessons; }, summ: function(){ return summ; }, learnLesson: learnLesson, research: research, maybeCompact: maybeCompact};
+})();
+
+</script>
 </body></html>
