@@ -2568,4 +2568,123 @@ document.querySelectorAll('#log .m.bot').forEach(function(b){ try{ renderMd(b); 
 })();
 
 </script>
+<script id="offline">
+(function(){
+  if(window.__offlineLoaded) return;
+  window.__offlineLoaded = true;
+  var LS = window.localStorage;
+  function $o(id){ return document.getElementById(id); }
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  function jget(k, d){ try{ var v = JSON.parse(LS.getItem(k)); return v == null ? d : v; }catch(e){ return d; } }
+  function isOff(){ return typeof navigator.onLine === 'boolean' && !navigator.onLine; }
+
+  var css = '#offb{position:fixed;left:50%;transform:translateX(-50%);top:calc(58px + env(safe-area-inset-top));z-index:39;display:none;background:#000;border:1px solid var(--g,#d4af37);color:var(--g,#d4af37);border-radius:16px;padding:5px 14px;font-size:13px;font-family:system-ui,sans-serif;box-shadow:0 0 12px #d4af3733}#offb.show{display:block}';
+  var st = document.createElement('style');
+  st.id = 'offlinecss';
+  st.textContent = css;
+  document.head.appendChild(st);
+
+  if('serviceWorker' in navigator){
+    try{ navigator.serviceWorker.register('sw.js').catch(function(){}); }catch(e){}
+  }
+
+  var banner = document.createElement('div');
+  banner.id = 'offb';
+  banner.textContent = 'Offline: odgovaram iz svojih zapisa';
+  document.body.appendChild(banner);
+  function showState(){ banner.classList.toggle('show', isOff()); }
+
+  function words(t){ return String(t).toLowerCase().split(/[^a-zčćžšđ0-9]+/).filter(function(w){ return w.length > 3; }); }
+  function snippet(text, ws){
+    var low = text.toLowerCase();
+    var at = -1;
+    for(var i = 0; i < ws.length && at < 0; i++) at = low.indexOf(ws[i]);
+    var a = Math.max(0, (at < 0 ? 0 : at) - 80);
+    var s = text.slice(a, a + 240).replace(/\s+/g, ' ').trim();
+    return (a > 0 ? '... ' : '') + s + (a + 240 < text.length ? ' ...' : '');
+  }
+  function localAnswer(q){
+    var ws = words(q).map(function(w){ return w.slice(0, Math.max(4, w.length - 2)); });
+    if(!ws.length) return [];
+    var items = [];
+    jget('know', []).forEach(function(n){ items.push({src: 'Naučeno: ' + n.topic, text: n.text}); });
+    try{ if(typeof facts !== 'undefined') facts.forEach(function(f){ items.push({src: 'O tebi', text: f}); }); }catch(e){}
+    jget('lekcije', []).forEach(function(l){ items.push({src: 'Pravilo', text: l.t}); });
+    jget('summ', []).forEach(function(s){ items.push({src: 'Raniji razgovori', text: s.text}); });
+    jget('alati', []).forEach(function(t){ items.push({src: 'Moj alat', text: t.name}); });
+    try{ history.forEach(function(m){ if(m.role === 'model') items.push({src: 'Raniji odgovor', text: m.parts[0].text}); }); }catch(e){}
+    var scored = [];
+    var seen = {};
+    items.forEach(function(it){
+      var low = it.text.toLowerCase();
+      var sc = 0;
+      ws.forEach(function(w){ if(low.indexOf(w) >= 0) sc++; });
+      var key2 = it.text.slice(0, 60);
+      if(sc > 0 && !seen[key2]){ seen[key2] = 1; scored.push({it: it, sc: sc}); }
+    });
+    scored.sort(function(a, b){ return b.sc - a.sc; });
+    return scored.slice(0, 4).map(function(x){ return {src: x.it.src, text: snippet(x.it.text, ws)}; });
+  }
+  window.__localAnswer = localAnswer;
+
+  var queue = jget('offq', []);
+  function saveQ(){ try{ LS.setItem('offq', JSON.stringify(queue.slice(-10))); }catch(e){} }
+  var busy = false;
+  async function flush(){
+    if(busy || !queue.length || isOff() || !key) return;
+    busy = true;
+    var list = queue.slice();
+    queue = [];
+    saveQ();
+    for(var i = 0; i < list.length; i++){
+      if(isOff()){ queue = list.slice(i).concat(queue); saveQ(); break; }
+      add('bot', 'Internet se vratio, odgovaram na pitanje od ranije: "' + list[i].slice(0, 80) + '"');
+      var inp = $o('inp');
+      inp.value = list[i];
+      if(typeof syncAct === 'function') syncAct();
+      try{ await sendText(); }catch(e){}
+      await sleep(1500);
+    }
+    busy = false;
+  }
+  window.addEventListener('online', function(){ showState(); setTimeout(flush, 2500); });
+  window.addEventListener('offline', showState);
+
+  if(typeof sendText === 'function'){
+    var _so = sendText;
+    sendText = async function(){
+      var inp = $o('inp');
+      var text = inp ? inp.value.trim() : '';
+      var hasAtt = (typeof atts !== 'undefined') && atts.length > 0;
+      if(!isOff() || !text || hasAtt) return _so();
+      inp.value = '';
+      if(typeof syncAct === 'function') syncAct();
+      add('user', text);
+      var found = localAnswer(text);
+      var b;
+      if(found.length){
+        b = add('bot', 'Nemam internet. Evo šta imam u svojim zapisima o tome:\n' + found.map(function(f){ return '- **' + f.src + ':** ' + f.text; }).join('\n') + '\n\nPitanje sam sačuvao, pa ću odgovoriti pravim odgovorom čim se vrati internet.');
+      }else{
+        b = add('bot', 'Nemam internet, a o tome nemam ništa u svojim zapisima. Pitanje sam sačuvao, pa ću odgovoriti čim se vrati internet.');
+      }
+      try{ if(window.renderMd) renderMd(b); }catch(e){}
+      queue.push(text);
+      saveQ();
+    };
+  }
+  if(typeof enterVoice === 'function'){
+    var _ev = enterVoice;
+    enterVoice = function(){
+      if(isOff()){
+        add('bot', 'Glasovni razgovor traži internet. Piši mi u tekstu, odgovaram iz svojih zapisa, a pravi odgovor stiže kad se internet vrati.');
+        return;
+      }
+      return _ev.apply(this, arguments);
+    };
+  }
+  showState();
+  setTimeout(flush, 4000);
+})();
+
+</script>
 </body></html>
