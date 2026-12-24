@@ -513,14 +513,14 @@ function openWs(mi, tools){
     systemInstruction: {parts: [{text: SYSTEM_VOICE + factsText()}]},
     inputAudioTranscription: {},
     outputAudioTranscription: {},
-    ...(tools ? {tools: [{googleSearch: {}}, {functionDeclarations: [{name: 'get_time', description: 'Vraca tacan trenutni datum, dan u sedmici, sat i vremensku zonu korisnika. Pozovi ga uvijek kad korisnik pita koliko je sati, koji je datum ili dan, ili treba racunati sa vremenom.'}]}]} : {})
+    ...(tools ? {tools: [{googleSearch: {}}, {functionDeclarations: [{name: 'get_time', description: 'Vraca tacan trenutni datum, dan u sedmici, sat i vremensku zonu korisnika. Pozovi ga uvijek kad korisnik pita koliko je sati, koji je datum ili dan, ili treba racunati sa vremenom.'}, {name: 'add_reminder', description: 'Postavlja podsjetnik korisniku. Pozovi kad korisnik traži da ga podsjetiš na nešto.', parameters: {type: 'OBJECT', properties: {task: {type: 'STRING', description: 'Šta treba uraditi, kratko'}, date: {type: 'STRING', description: 'Datum u formatu YYYY-MM-DD'}, time: {type: 'STRING', description: 'Vrijeme u formatu HH:MM, 24-časovno'}}, required: ['task', 'date', 'time']}}]}]} : {})
   }}));
   sock.onmessage = async e => {
     if(sock !== ws) return;
     let m;
     try{ m = JSON.parse(typeof e.data === 'string' ? e.data : await e.data.text()); }catch(x){ return; }
     if(m.toolCall && m.toolCall.functionCalls){
-      const fr = m.toolCall.functionCalls.map(fc => ({id: fc.id, name: fc.name, response: {result: fc.name === 'get_time' ? (window.nowPlain ? window.nowPlain() : new Date().toString()) : 'nepoznat alat'}}));
+      const fr = m.toolCall.functionCalls.map(fc => ({id: fc.id, name: fc.name, response: {result: fc.name === 'get_time' ? (window.nowPlain ? window.nowPlain() : new Date().toString()) : (window.__toolHook ? window.__toolHook(fc) : 'nepoznat alat')}}));
       sock.send(JSON.stringify({toolResponse: {functionResponses: fr}}));
       return;
     }
@@ -2684,6 +2684,300 @@ document.querySelectorAll('#log .m.bot').forEach(function(b){ try{ renderMd(b); 
   }
   showState();
   setTimeout(flush, 4000);
+})();
+
+</script>
+<script id="podsjetnik">
+(function(){
+  if(window.__podsjetnikLoaded) return;
+  window.__podsjetnikLoaded = true;
+  var LS = window.localStorage;
+  var TZ = 'Europe/Belgrade';
+  try{ TZ = LS.getItem('tz') || TZ; }catch(e){}
+  var LEAD = 30 * 60000;
+  function $r(id){ return document.getElementById(id); }
+  function jget(k, d){ try{ var v = JSON.parse(LS.getItem(k)); return v == null ? d : v; }catch(e){ return d; } }
+  function natp(name, method, args){
+    var C = window.Capacitor;
+    if(C && C.Plugins && C.Plugins[name]) return C.Plugins[name][method](args || {});
+    if(C && C.nativePromise) return C.nativePromise(name, method, args || {});
+    return Promise.reject(new Error('nije dostupno'));
+  }
+  function pad(n){ return (n < 10 ? '0' : '') + n; }
+
+  var css = '#pmenu{position:fixed;inset:0;background:#000c;display:none;align-items:flex-end;justify-content:center;z-index:34}#pmenu.show{display:flex}' +
+    '.pform{display:flex;flex-direction:column;gap:8px;margin:4px 0 8px}' +
+    '.pform input{padding:12px 14px;border-radius:14px;border:1px solid var(--gd,#8a6d1a);background:#000;color:#f1e6c8;font-size:16px;width:100%;color-scheme:dark}' +
+    '.pform .two{display:flex;gap:8px}.pform .two input{flex:1;min-width:0}' +
+    '.pform button{height:46px;border-radius:14px;border:0;background:linear-gradient(135deg,var(--gl,#f5d76e),var(--g,#d4af37) 55%,var(--gd,#8a6d1a));color:#000;font-size:16px;font-weight:600}' +
+    '.pform button.ghost{background:none;border:1px solid var(--g,#d4af37);color:var(--g,#d4af37);font-weight:400;height:40px;font-size:14px}' +
+    '.pnote{color:#8a7a45;font-size:13px;line-height:1.4;padding:2px 4px}' +
+    '.prow{display:flex;align-items:flex-start;gap:8px;border:1px solid #3a2f0c;border-radius:14px;padding:10px 12px;margin:6px 0;color:#f1e6c8}' +
+    '.prow.past{opacity:.5}.prow .pt{flex:1;line-height:1.35}.prow .pt b{color:var(--g,#d4af37);display:block;font-weight:600}.prow .pt small{opacity:.7;display:block;margin-top:2px;font-size:13px}' +
+    '.prow button{background:none;border:0;color:var(--g,#d4af37);font-size:22px;line-height:1;padding:0 5px}';
+  var st = document.createElement('style');
+  st.id = 'podsjetnikcss';
+  st.textContent = css;
+  document.head.appendChild(st);
+
+  /* ----- vrijeme u srpskoj zoni ----- */
+  function offMin(d, tz){
+    try{
+      var parts = new Intl.DateTimeFormat('en-US', {timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit'}).formatToParts(d);
+      var o = {};
+      parts.forEach(function(x){ o[x.type] = x.value; });
+      var asUtc = Date.UTC(+o.year, +o.month - 1, +o.day, (+o.hour) % 24, +o.minute, +o.second);
+      return Math.round((asUtc - Math.floor(d.getTime() / 1000) * 1000) / 60000);
+    }catch(e){ return -d.getTimezoneOffset(); }
+  }
+  function zoneEpoch(dateStr, timeStr){
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr || '');
+    var t = /^(\d{1,2}):(\d{2})$/.exec(timeStr || '');
+    if(!m || !t) return NaN;
+    var guess = Date.UTC(+m[1], +m[2] - 1, +m[3], +t[1], +t[2]);
+    var e1 = guess - offMin(new Date(guess), TZ) * 60000;
+    var e2 = guess - offMin(new Date(e1), TZ) * 60000;
+    return e2;
+  }
+  function fmt(at){
+    var opts = {weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: TZ};
+    var locs = ['sr-Latn-RS', 'hr-HR', 'en-GB'];
+    for(var i = 0; i < locs.length; i++){
+      try{ return new Intl.DateTimeFormat(locs[i], opts).format(new Date(at)); }catch(e){}
+    }
+    return new Date(at).toString();
+  }
+  function hm(at){
+    try{ return new Intl.DateTimeFormat('en-GB', {timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).format(new Date(at)); }catch(e){ return ''; }
+  }
+  function todayStr(){
+    try{ return new Intl.DateTimeFormat('en-CA', {timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date()); }catch(e){ return new Date().toISOString().slice(0, 10); }
+  }
+
+  /* ----- podaci ----- */
+  var rems = jget('podsj', []);
+  var nativeInfo = '';
+  function saveR(){ try{ LS.setItem('podsj', JSON.stringify(rems)); }catch(e){} }
+  function items(){
+    var out = [];
+    var now = Date.now();
+    rems.forEach(function(r){
+      if(r.done) return;
+      if(r.at - LEAD > now) out.push({id: r.id * 10 + 1, at: r.at - LEAD, text: 'Podsjetnik. Za pola sata: ' + r.text + '.'});
+      if(r.at > now) out.push({id: r.id * 10 + 2, at: r.at, text: 'Podsjetnik. Sada je vrijeme: ' + r.text + '.'});
+    });
+    return out;
+  }
+  function syncNative(){
+    return natp('Reminder', 'sync', {items: items()}).then(function(r){
+      nativeInfo = r && r.exact === false ? 'exact' : 'ok';
+      return r;
+    }).catch(function(){ nativeInfo = 'none'; });
+  }
+  function newId(){
+    var id = Math.floor(Date.now() / 1000) % 100000000;
+    while(rems.some(function(r){ return r.id === id; })) id++;
+    return id;
+  }
+  function create(task, dateStr, timeStr){
+    task = String(task || '').trim();
+    if(!task) return {ok: false, msg: 'Napiši šta treba da uradiš.'};
+    var at = zoneEpoch(dateStr, timeStr);
+    if(isNaN(at)) return {ok: false, msg: 'Treba mi tačan datum i vrijeme.'};
+    if(at <= Date.now()) return {ok: false, msg: 'To vrijeme je već prošlo.'};
+    rems.push({id: newId(), text: task.slice(0, 200), at: at, done: false});
+    saveR();
+    syncNative();
+    updLabel();
+    var lead = at - LEAD > Date.now();
+    return {ok: true, msg: 'Podsjetnik postavljen: ' + task + ', ' + fmt(at) + '. ' + (lead ? 'Javiću ti u ' + hm(at - LEAD) + ' (pola sata ranije) i tačno u ' + hm(at) + ', i pročitaću ti ga naglas.' : 'Do tada je manje od pola sata, pa ću ti javiti tačno u ' + hm(at) + ' i pročitati naglas.')};
+  }
+  window.__addReminder = function(a){
+    a = a || {};
+    return create(a.task, a.date, a.time).msg;
+  };
+  window.__toolHook = function(fc){
+    if(fc && fc.name === 'add_reminder') return window.__addReminder(fc.args || {});
+    return 'nepoznat alat';
+  };
+
+  /* ----- prirodan jezik ----- */
+  async function fromText(text){
+    var b = add('bot', 'Razumijem podsjetnik...');
+    try{
+      var now = (window.nowPlain ? window.nowPlain() : new Date().toString());
+      var r = await gen([{role: 'user', parts: [{text: 'Sada je: ' + now + '.\nKorisnik kaže: "' + text + '"\n\nIzvuci podsjetnik. Datum i vrijeme računaj prema sadašnjem trenutku (sutra, u petak, za 2 sata, itd.). Vrati JSON {"task":"šta treba uraditi, kratko","date":"YYYY-MM-DD","time":"HH:MM"}. Ako datum ili vrijeme nije rečeno ili se ne može odrediti, stavi prazan string na to mjesto.'}]}], {json: true, models: MODELS_Q, system: 'Odgovaras samo JSON-om.'});
+      var j = {};
+      try{ j = JSON.parse(r.text.slice(r.text.indexOf('{'), r.text.lastIndexOf('}') + 1)); }catch(e){}
+      if(!j.task || !j.date || !j.time){
+        b.textContent = 'Nisam siguran kada. Reci mi tačno šta, datum i vrijeme, npr. "podsjeti me sutra u 15:00 da zovem Marka", ili otvori **+**, pa **Podsjetnici**.';
+        try{ if(window.renderMd) renderMd(b); }catch(e){}
+        return;
+      }
+      var res = create(j.task, j.date, j.time);
+      b.textContent = res.msg;
+    }catch(e){ b.textContent = 'Greška: ' + e.message; }
+  }
+  if(typeof sendText === 'function'){
+    var _sp = sendText;
+    sendText = async function(){
+      var inp = $r('inp');
+      var text = inp ? inp.value.trim() : '';
+      var hasAtt = (typeof atts !== 'undefined') && atts.length > 0;
+      if(text && !hasAtt && key && /^\s*(podsjeti|podseti|(postavi|dodaj|zapi[sš]i|napravi)\s+(mi\s+)?podsjetnik)/i.test(text)){
+        inp.value = '';
+        if(typeof syncAct === 'function') syncAct();
+        add('user', text);
+        if(typeof navigator.onLine === 'boolean' && !navigator.onLine){
+          add('bot', 'Za razumijevanje rečenice treba internet. Otvori **+**, pa **Podsjetnici** i upiši ručno.');
+          return;
+        }
+        await fromText(text);
+        return;
+      }
+      return _sp();
+    };
+  }
+
+  /* ----- izgled ----- */
+  var pov = null, plist = null, pstat = null, ptask, pdate, ptime;
+  function updLabel(){
+    var s = $r('mpodt');
+    var n = rems.filter(function(r){ return !r.done && r.at > Date.now(); }).length;
+    if(s) s.textContent = 'Podsjetnici (' + n + ')';
+  }
+  function render(){
+    plist.innerHTML = '';
+    var now = Date.now();
+    rems = rems.filter(function(r){ return r.at > now - 24 * 3600000 && !r.done; });
+    saveR();
+    var list = rems.slice().sort(function(a, b){ return a.at - b.at; });
+    if(!list.length){
+      var e = document.createElement('div');
+      e.className = 'pnote';
+      e.textContent = 'Nema podsjetnika. Dodaj ga iznad, ili reci Jarvisu "podsjeti me sutra u 15:00 da ...".';
+      plist.appendChild(e);
+    }
+    list.forEach(function(r){
+      var row = document.createElement('div');
+      row.className = 'prow' + (r.at <= now ? ' past' : '');
+      var t = document.createElement('div');
+      t.className = 'pt';
+      var b = document.createElement('b');
+      b.textContent = r.text;
+      var sm = document.createElement('small');
+      sm.textContent = fmt(r.at) + (r.at <= now ? ' (prošlo)' : (r.at - LEAD > now ? ', javlja se u ' + hm(r.at - LEAD) + ' i u ' + hm(r.at) : ', javlja se u ' + hm(r.at)));
+      t.appendChild(b);
+      t.appendChild(sm);
+      var ok = document.createElement('button');
+      ok.textContent = '✓';
+      ok.onclick = function(){ r.done = true; saveR(); syncNative(); render(); updLabel(); };
+      var x = document.createElement('button');
+      x.textContent = '×';
+      x.onclick = function(){ rems = rems.filter(function(y){ return y.id !== r.id; }); saveR(); syncNative(); render(); updLabel(); };
+      row.appendChild(t);
+      row.appendChild(ok);
+      row.appendChild(x);
+      plist.appendChild(row);
+    });
+    var msg = '';
+    if(nativeInfo === 'none') msg = 'Alarmi nisu aktivni u ovoj verziji. Instaliraj najnoviji APK da bi te podsjetnici javljali i kad je aplikacija zatvorena.';
+    else if(nativeInfo === 'exact') msg = 'Uključi tačne alarme: Podešavanja, Aplikacije, Jarvis, Alarmi i podsjetnici.';
+    else msg = 'Javljam se pola sata prije i tačno u vrijeme, i čitam naglas. Za pouzdanost postavi bateriju za Jarvis na Neograničeno.';
+    pstat.textContent = msg;
+  }
+  function ico(name){ var i = document.createElement('i'); try{ i.innerHTML = I[name]; }catch(e){} return i; }
+  function ui(){
+    var sh = document.querySelector('#menu .sheet2');
+    if(!sh || $r('mpod')) return;
+    var before = $r('mclr');
+    var row = document.createElement('button');
+    row.className = 'row';
+    row.id = 'mpod';
+    row.appendChild(ico('task'));
+    var sp = document.createElement('span');
+    sp.id = 'mpodt';
+    row.appendChild(sp);
+    if(before) sh.insertBefore(row, before); else sh.appendChild(row);
+
+    pov = document.createElement('div');
+    pov.id = 'pmenu';
+    var box = document.createElement('div');
+    box.className = 'sheet2';
+    var top = document.createElement('div');
+    top.className = 'sh-top';
+    var cx = document.createElement('button');
+    cx.textContent = '✕';
+    cx.style.cssText = 'background:none;border:0;color:var(--g,#d4af37);font-size:22px;padding:6px';
+    var ti = document.createElement('b');
+    ti.textContent = 'Podsjetnici';
+    var s2 = document.createElement('span');
+    s2.style.width = '36px';
+    top.appendChild(cx);
+    top.appendChild(ti);
+    top.appendChild(s2);
+    box.appendChild(top);
+
+    var f = document.createElement('div');
+    f.className = 'pform';
+    ptask = document.createElement('input');
+    ptask.placeholder = 'Šta treba da uradiš?';
+    ptask.autocomplete = 'off';
+    var two = document.createElement('div');
+    two.className = 'two';
+    pdate = document.createElement('input');
+    pdate.type = 'date';
+    ptime = document.createElement('input');
+    ptime.type = 'time';
+    two.appendChild(pdate);
+    two.appendChild(ptime);
+    var add1 = document.createElement('button');
+    add1.textContent = 'Dodaj podsjetnik';
+    var tst = document.createElement('button');
+    tst.className = 'ghost';
+    tst.textContent = 'Probaj glas podsjetnika';
+    f.appendChild(ptask);
+    f.appendChild(two);
+    f.appendChild(add1);
+    f.appendChild(tst);
+    box.appendChild(f);
+    pstat = document.createElement('div');
+    pstat.className = 'pnote';
+    box.appendChild(pstat);
+    plist = document.createElement('div');
+    box.appendChild(plist);
+    pov.appendChild(box);
+    document.body.appendChild(pov);
+
+    cx.onclick = function(){ pov.classList.remove('show'); };
+    pov.onclick = function(e){ if(e.target === pov) pov.classList.remove('show'); };
+    row.onclick = function(){
+      if(typeof closeMenu === 'function') closeMenu(); else $r('menu').classList.remove('show');
+      pdate.value = todayStr();
+      render();
+      pov.classList.add('show');
+    };
+    add1.onclick = function(){
+      var res = create(ptask.value, pdate.value, ptime.value);
+      if(res.ok){ ptask.value = ''; ptime.value = ''; }
+      render();
+      pstat.textContent = res.msg;
+    };
+    tst.onclick = function(){
+      natp('Reminder', 'test', {text: 'Podsjetnik. Ovo je probni glas. Jarvis te čuje.'}).catch(function(){
+        pstat.textContent = 'Glas podsjetnika radi tek u novoj verziji aplikacije. Instaliraj najnoviji APK.';
+      });
+    };
+    updLabel();
+  }
+  var REMHINT = ' Ako korisnik traži podsjetnik, u glasovnom razgovoru pozovi alat add_reminder sa zadatkom, datumom (YYYY-MM-DD) i vremenom (HH:MM) po srpskom vremenu, pa naglas potvrdi šta si postavio. Podsjetnik se javlja pola sata ranije i tačno u vrijeme, i čita se naglas.';
+  if(typeof factsText === 'function'){
+    var _fr = factsText;
+    factsText = function(){ return _fr() + REMHINT; };
+  }
+  ui();
+  syncNative();
+  setInterval(function(){ updLabel(); }, 60000);
 })();
 
 </script>
